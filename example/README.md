@@ -1,6 +1,8 @@
 # fiam_custom_display example
 
-One screen with one button that fires the custom trigger `example_trigger`.
+One screen with a "Samples" list and a button that fires the custom trigger `example_trigger`.
+The samples and the trigger button only appear once Firebase is set up. Without it, the screen says
+to run `flutterfire configure`.
 
 ## Run it
 
@@ -10,6 +12,10 @@ From `example/`, add the Firebase config files and run the app:
 flutterfire configure
 flutter run
 ```
+
+Under "Samples", tap Card, Modal, Banner, Image only, or "Custom sheet (data layout: sheet)" to show
+a built-in sample message the same way a campaign would, through the same builder. Firebase ignores
+the clicks and dismisses from samples, so they do not show up in campaign reports.
 
 In the Firebase console, create an In-App Messaging campaign with trigger `example_trigger`
 (a custom event) and press the button.

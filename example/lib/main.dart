@@ -4,22 +4,34 @@ import 'package:flutter/material.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 
+/// Null when Firebase started, otherwise why it did not.
+String? firebaseError;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Run `flutterfire configure` in this folder first. It adds the Firebase
-  // config files this call reads.
-  await Firebase.initializeApp();
-  await FiamCustomDisplay.instance.initialize(
-    navigatorKey: navigatorKey,
-    builder: (context, message, controller) {
-      // A campaign can pick its own layout with a custom data key.
-      if (message.data['layout'] == 'sheet') {
-        return _Sheet(message: message, controller: controller);
-      }
-      return FiamDefaultMessage(message: message, controller: controller);
-    },
-  );
+  try {
+    // Reads the config files that `flutterfire configure` adds.
+    await Firebase.initializeApp();
+    await FiamCustomDisplay.instance.initialize(
+      navigatorKey: navigatorKey,
+      builder: buildMessage,
+    );
+  } catch (e) {
+    firebaseError = '$e';
+  }
   runApp(const ExampleApp());
+}
+
+/// Uses [SheetMessage] for campaigns with the custom data `layout: sheet`.
+Widget buildMessage(
+  BuildContext context,
+  FiamMessage message,
+  FiamMessageController controller,
+) {
+  if (message.data['layout'] == 'sheet') {
+    return SheetMessage(message: message, controller: controller);
+  }
+  return FiamDefaultMessage(message: message, controller: controller);
 }
 
 class ExampleApp extends StatelessWidget {
@@ -30,22 +42,137 @@ class ExampleApp extends StatelessWidget {
     return MaterialApp(
       navigatorKey: navigatorKey,
       theme: ThemeData(colorSchemeSeed: Colors.deepOrange),
-      home: Scaffold(
-        appBar: AppBar(title: const Text('fiam_custom_display')),
-        body: Center(
-          child: FilledButton(
-            onPressed: () =>
-                FiamCustomDisplay.instance.triggerEvent('example_trigger'),
-            child: const Text('Trigger example_trigger'),
+      home: const HomePage(),
+    );
+  }
+}
+
+class HomePage extends StatelessWidget {
+  const HomePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final error = firebaseError;
+    return Scaffold(
+      appBar: AppBar(title: const Text('fiam_custom_display')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(
+            'Firebase campaign',
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-        ),
+          const SizedBox(height: 8),
+          if (error != null)
+            Text('Firebase is not set up. Run flutterfire configure.\n$error')
+          else ...[
+            FilledButton(
+              onPressed: () =>
+                  FiamCustomDisplay.instance.triggerEvent('example_trigger'),
+              child: const Text('Trigger example_trigger'),
+            ),
+            const SizedBox(height: 24),
+            Text('Samples', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            // Shown the same way a campaign would be. Firebase ignores the
+            // callbacks because it did not send these display ids.
+            for (final sample in samples)
+              ListTile(
+                title: Text(sample.label),
+                trailing: const Icon(Icons.play_arrow),
+                onTap: () =>
+                    FiamCustomDisplay.instance.displayMessage(sample.message),
+              ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _Sheet extends StatelessWidget {
-  const _Sheet({required this.message, required this.controller});
+const _image = 'https://picsum.photos/seed/fiam/800/500';
+var _nextId = 0;
+
+FiamMessage _sample(
+  FiamMessageType type, {
+  String? title,
+  String? body,
+  FiamAction? primary,
+  FiamAction? secondary,
+  FiamAction? message,
+  bool image = true,
+  Map<String, String> data = const {},
+}) => FiamMessage(
+  displayId: 'sample-${_nextId++}',
+  campaignId: 'sample',
+  campaignName: 'Sample',
+  isTestMessage: true,
+  type: type,
+  title: title,
+  body: body,
+  imageUrl: image ? _image : null,
+  primaryAction: primary,
+  secondaryAction: secondary,
+  messageAction: message,
+  data: data,
+);
+
+FiamAction _button(String text) => FiamAction(button: FiamButton(text: text));
+
+final samples = [
+  (
+    label: 'Card',
+    message: _sample(
+      FiamMessageType.card,
+      title: 'Your weekly summary is ready',
+      body: 'See what changed since last Monday.',
+      primary: _button('Open'),
+      secondary: _button('Later'),
+    ),
+  ),
+  (
+    label: 'Modal',
+    message: _sample(
+      FiamMessageType.modal,
+      title: 'New: dark mode',
+      body: 'Switch it on in Settings.',
+      primary: _button('Try it'),
+    ),
+  ),
+  (
+    label: 'Banner',
+    message: _sample(
+      FiamMessageType.banner,
+      title: 'Back online',
+      body: 'Your changes are synced.',
+      message: FiamAction(),
+      image: false,
+    ),
+  ),
+  (
+    label: 'Image only',
+    message: _sample(FiamMessageType.imageOnly, message: FiamAction()),
+  ),
+  (
+    label: 'Custom sheet (data layout: sheet)',
+    message: _sample(
+      FiamMessageType.modal,
+      title: 'Invite a friend',
+      body: 'You both get a month free.',
+      primary: _button('Invite'),
+      image: false,
+      data: {'layout': 'sheet'},
+    ),
+  ),
+];
+
+/// A bottom sheet layout picked by campaign custom data.
+class SheetMessage extends StatelessWidget {
+  const SheetMessage({
+    super.key,
+    required this.message,
+    required this.controller,
+  });
 
   final FiamMessage message;
   final FiamMessageController controller;
