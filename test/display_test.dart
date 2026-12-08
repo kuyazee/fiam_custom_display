@@ -1,6 +1,6 @@
 import 'package:fiam_custom_display/fiam_custom_display.dart';
 import 'package:fiam_custom_display/src/messages.g.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -43,9 +43,7 @@ void main() {
 
   testWidgets('reports one impression and the click', (tester) async {
     final key = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(
-      MaterialApp(navigatorKey: key, home: const SizedBox()),
-    );
+    await tester.pumpWidget(_app(key));
     await FiamCustomDisplay.instance.initialize(navigatorKey: key);
 
     FiamCustomDisplay.instance.displayMessage(modal());
@@ -65,9 +63,7 @@ void main() {
 
   testWidgets('back button counts as a dismiss', (tester) async {
     final key = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(
-      MaterialApp(navigatorKey: key, home: const SizedBox()),
-    );
+    await tester.pumpWidget(_app(key));
     await FiamCustomDisplay.instance.initialize(navigatorKey: key);
 
     FiamCustomDisplay.instance.displayMessage(modal());
@@ -78,3 +74,14 @@ void main() {
     expect(calls.last, 'messageDismissed 7 FiamDismissType.click');
   });
 }
+
+/// A bare app, so the tests prove nothing depends on Material.
+Widget _app(GlobalKey<NavigatorState> key) => WidgetsApp(
+  navigatorKey: key,
+  color: const Color(0xFFFFFFFF),
+  home: const SizedBox(),
+  pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+    settings: settings,
+    pageBuilder: (context, _, _) => builder(context),
+  ),
+);

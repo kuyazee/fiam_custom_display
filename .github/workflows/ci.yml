@@ -31,6 +31,10 @@ jobs:
           - flutter: 3.47.9
             version: 3.47.9
             channel: stable
+          # Material lives in package:material_ui from here on.
+          - flutter: 3.50.x
+            version: 3.50.x
+            channel: stable
           # An empty version means the newest release on the channel.
           - flutter: stable
             version: ''
@@ -84,6 +88,8 @@ jobs:
         include:
           - flutter: 3.44.9
             version: 3.44.9
+          - flutter: 3.50.x
+            version: 3.50.x
           - flutter: stable
             version: ''
     steps:

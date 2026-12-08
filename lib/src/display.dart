@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import 'controller.dart';
 import 'default_message.dart';
@@ -18,6 +18,10 @@ typedef FiamMessageBuilder =
 ///
 /// Banners show at the top of the screen in an overlay and close by themselves
 /// after [bannerDuration]. Every other type opens as a dialog route.
+///
+/// Only `package:flutter/widgets.dart` is used, so it works under a
+/// `MaterialApp` from either `package:flutter/material.dart` or
+/// `package:material_ui`, a `CupertinoApp`, or a plain `WidgetsApp`.
 class FiamCustomDisplay implements FiamFlutterApi {
   FiamCustomDisplay._();
 
@@ -27,19 +31,23 @@ class FiamCustomDisplay implements FiamFlutterApi {
   GlobalKey<NavigatorState>? _navigatorKey;
   FiamMessageBuilder _builder = FiamDefaultMessage.builder;
   Duration _bannerDuration = const Duration(seconds: 12);
+  String _barrierLabel = 'Dismiss';
 
   /// Starts receiving messages. Call after `Firebase.initializeApp`.
   ///
   /// [navigatorKey] must be the key given to your `MaterialApp` or `Navigator`.
-  /// Leave [builder] out to use [FiamDefaultMessage].
+  /// Leave [builder] out to use [FiamDefaultMessage]. [barrierLabel] is read
+  /// by screen readers for the area behind a dialog.
   Future<void> initialize({
     required GlobalKey<NavigatorState> navigatorKey,
     FiamMessageBuilder? builder,
     Duration bannerDuration = const Duration(seconds: 12),
+    String barrierLabel = 'Dismiss',
   }) async {
     _navigatorKey = navigatorKey;
     _builder = builder ?? FiamDefaultMessage.builder;
     _bannerDuration = bannerDuration;
+    _barrierLabel = barrierLabel;
     FiamFlutterApi.setUp(this);
     await _host.attach();
   }
@@ -99,9 +107,14 @@ class FiamCustomDisplay implements FiamFlutterApi {
     final controller = FiamMessageController(message, _host, () {
       if (open) navigator.pop();
     });
-    showDialog<void>(
+    showGeneralDialog<void>(
       context: navigator.context,
-      builder: (context) => _Impression(
+      barrierDismissible: true,
+      barrierLabel: _barrierLabel,
+      barrierColor: const Color(0x8A000000),
+      transitionBuilder: (context, animation, secondary, child) =>
+          FadeTransition(opacity: animation, child: child),
+      pageBuilder: (context, animation, secondary) => _Impression(
         controller: controller,
         child: _builder(context, message, controller),
       ),
