@@ -53,9 +53,10 @@ kotlin {
 }
 
 dependencies {
+    // The BoM of firebase_core 4.0.0. Gradle takes the app's newer Firebase versions over it.
     // Headless SDK only. firebase-inappmessaging-display would replace this plugin's display
     // component on every activity resume.
-    implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
     implementation("com.google.firebase:firebase-inappmessaging")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }

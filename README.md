@@ -136,7 +136,7 @@ On `FiamCustomDisplay.instance`:
 
 - Android (`minSdk` 24) and iOS (15 or later; works with Swift Package Manager and CocoaPods).
 - Other platforms are not supported.
-- Requires Flutter 3.44 or later and Dart 3.12 or later (set by `firebase_core` 5).
+- Requires Flutter 3.44 or later and Dart 3.12 or later, with `firebase_core` 4 or 5.
 
 ## Limits
 

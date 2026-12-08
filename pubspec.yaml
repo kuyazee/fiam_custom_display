@@ -13,7 +13,8 @@ environment:
   flutter: ">=3.44.0"
 
 dependencies:
-  firebase_core: ^5.0.0
+  # Only pins the native Firebase SDK version. No Dart API from it is used.
+  firebase_core: ">=4.0.0 <6.0.0"
   flutter:
     sdk: flutter
   # Imported by the Pigeon output in lib/src/messages.g.dart.
