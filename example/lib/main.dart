@@ -22,14 +22,14 @@ Future<void> main() async {
   runApp(const ExampleApp());
 }
 
-/// Uses [SheetMessage] for campaigns with the custom data `layout: sheet`.
+/// Uses [SurveyMessage] for campaigns with the custom data `layout: survey`.
 Widget buildMessage(
   BuildContext context,
   FiamMessage message,
   FiamMessageController controller,
 ) {
-  if (message.data['layout'] == 'sheet') {
-    return SheetMessage(message: message, controller: controller);
+  if (message.data['layout'] == 'survey') {
+    return SurveyMessage(message: message, controller: controller);
   }
   return FiamDefaultMessage(message: message, controller: controller);
 }
@@ -119,56 +119,89 @@ FiamMessage _sample(
 
 FiamAction _button(String text) => FiamAction(button: FiamButton(text: text));
 
+/// One sample per common use of in-app messages.
 final samples = [
   (
-    label: 'Card',
+    label: 'Release announcement (card)',
     message: _sample(
       FiamMessageType.card,
-      title: 'Your weekly summary is ready',
-      body: 'See what changed since last Monday.',
-      primary: _button('Open'),
-      secondary: _button('Later'),
+      title: 'Now in 15 languages',
+      body:
+          'You can now use this app in 15 languages. '
+          'Change your language in Settings.',
+      primary: _button('Choose language'),
+      secondary: _button('Not now'),
     ),
   ),
   (
-    label: 'Modal',
+    label: 'Upgrade offer (modal)',
     message: _sample(
       FiamMessageType.modal,
-      title: 'New: dark mode',
-      body: 'Switch it on in Settings.',
-      primary: _button('Try it'),
+      title: 'Room for busier days',
+      body:
+          'Your usage is picking up. '
+          'Upgrade your plan for higher limits whenever you need them.',
+      primary: _button('See plans'),
     ),
   ),
   (
-    label: 'Banner',
+    label: 'Feature education (banner)',
     message: _sample(
       FiamMessageType.banner,
-      title: 'Back online',
-      body: 'Your changes are synced.',
+      title: 'Check your device settings',
+      body:
+          'Battery limits or changed permissions on this phone can mute '
+          'alerts. Review your setup now.',
+      message: FiamAction(),
+    ),
+  ),
+  (
+    label: 'Survey (custom layout from data: layout=survey)',
+    message: _sample(
+      FiamMessageType.card,
+      title: 'What brings you here most?',
+      primary: _button('Answer'),
+      image: false,
+      data: {
+        'layout': 'survey',
+        'options': 'Work,Personal,Testing,Something else',
+        'thanks': 'Thanks. That helps us focus.',
+      },
+    ),
+  ),
+  (
+    label: 'Seasonal campaign (image only)',
+    message: _sample(FiamMessageType.imageOnly, message: FiamAction()),
+  ),
+  (
+    label: 'Feature discovery (modal)',
+    message: _sample(
+      FiamMessageType.modal,
+      title: 'Trigger actions from terminal',
+      body:
+          'Post updates from your terminal or scripts using the CLI '
+          'command and a token.',
+      primary: _button('View tokens'),
+    ),
+  ),
+  (
+    label: 'Policy notice (banner)',
+    message: _sample(
+      FiamMessageType.banner,
+      title: 'Privacy policy updated',
+      body:
+          'We updated our privacy policy on how your data is handled. '
+          'Read the new terms.',
       message: FiamAction(),
       image: false,
     ),
   ),
-  (
-    label: 'Image only',
-    message: _sample(FiamMessageType.imageOnly, message: FiamAction()),
-  ),
-  (
-    label: 'Custom sheet (data layout: sheet)',
-    message: _sample(
-      FiamMessageType.modal,
-      title: 'Invite a friend',
-      body: 'You both get a month free.',
-      primary: _button('Invite'),
-      image: false,
-      data: {'layout': 'sheet'},
-    ),
-  ),
 ];
 
-/// A bottom sheet layout picked by campaign custom data.
-class SheetMessage extends StatelessWidget {
-  const SheetMessage({
+/// A one-question survey drawn from campaign custom data: `options` is a
+/// comma-separated list and `thanks` the line shown after a tap.
+class SurveyMessage extends StatefulWidget {
+  const SurveyMessage({
     super.key,
     required this.message,
     required this.controller,
@@ -178,32 +211,57 @@ class SheetMessage extends StatelessWidget {
   final FiamMessageController controller;
 
   @override
+  State<SurveyMessage> createState() => _SurveyMessageState();
+}
+
+class _SurveyMessageState extends State<SurveyMessage> {
+  bool _answered = false;
+
+  Future<void> _answer() async {
+    // Send the answer to your analytics here.
+    setState(() => _answered = true);
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    widget.controller.click(FiamActionKind.primary);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return Align(
-      alignment: Alignment.bottomCenter,
-      child: Material(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: SafeArea(
+    final data = widget.message.data;
+    final options = (data['options'] ?? '').split(',');
+    final text = Theme.of(context).textTheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Material(
+          borderRadius: BorderRadius.circular(24),
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 12, 12, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  message.title ?? '',
-                  style: Theme.of(context).textTheme.headlineSmall,
+                Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => widget.controller.dismiss(),
+                    icon: const Icon(Icons.close),
+                  ),
                 ),
-                const SizedBox(height: 8),
-                Text(message.body ?? ''),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () => controller.click(FiamActionKind.primary),
-                  child: Text(message.primaryAction?.button?.text ?? 'OK'),
-                ),
-                TextButton(
-                  onPressed: () => controller.dismiss(),
-                  child: const Text('Not now'),
-                ),
+                if (_answered)
+                  Text(data['thanks'] ?? '', style: text.titleMedium)
+                else ...[
+                  Text(widget.message.title ?? '', style: text.titleLarge),
+                  const SizedBox(height: 16),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final option in options)
+                        ActionChip(label: Text(option), onPressed: _answer),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
