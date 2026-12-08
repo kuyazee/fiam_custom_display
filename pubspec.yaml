@@ -1,0 +1,35 @@
+name: fiam_custom_display
+description: Draw Firebase In-App Messaging campaigns with your own Flutter widgets on Android and iOS, in place of the stock native layouts.
+version: 0.1.0
+repository: https://github.com/kuyazee/fiam_custom_display
+issue_tracker: https://github.com/kuyazee/fiam_custom_display/issues
+topics:
+  - firebase
+  - in-app-messaging
+  - marketing
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.44.0"
+
+dependencies:
+  firebase_core: ^5.0.0
+  flutter:
+    sdk: flutter
+  # Imported by the Pigeon output in lib/src/messages.g.dart.
+  meta: ^1.15.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  pigeon: ^30.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.kuyazee.fiam_custom_display
+        pluginClass: FiamCustomDisplayPlugin
+      ios:
+        pluginClass: FiamCustomDisplayPlugin

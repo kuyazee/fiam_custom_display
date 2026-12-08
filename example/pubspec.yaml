@@ -1,0 +1,21 @@
+name: fiam_custom_display_example
+description: Shows fiam_custom_display drawing Firebase In-App Messaging campaigns.
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  fiam_custom_display:
+    path: ../
+  firebase_core: ^5.0.0
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true

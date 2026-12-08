@@ -1,0 +1,206 @@
+import FirebaseInAppMessaging
+import Flutter
+import UIKit
+
+/// Hands every Firebase In-App Messaging campaign to Dart instead of drawing it natively.
+public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAppMessagingDisplay {
+  private let flutterApi: FiamFlutterApi
+
+  /// Messages on screen in Dart, keyed by display id, until Dart reports a dismiss.
+  private var shown: [String: (message: InAppMessagingDisplayMessage, delegate: InAppMessagingDisplayDelegate)] = [:]
+  private var nextId = 0
+
+  /// The SDK property cannot be cleared, so after detach this component stays registered and
+  /// turns messages away until Dart attaches again.
+  private var attached = false
+
+  init(messenger: FlutterBinaryMessenger) {
+    flutterApi = FiamFlutterApi(binaryMessenger: messenger)
+  }
+
+  public static func register(with registrar: FlutterPluginRegistrar) {
+    let plugin = FiamCustomDisplayPlugin(messenger: registrar.messenger())
+    FiamHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: plugin)
+  }
+
+  private var fiam: InAppMessaging { InAppMessaging.inAppMessaging() }
+
+  func attach() throws {
+    fiam.messageDisplayComponent = self
+    attached = true
+  }
+
+  func detach() throws {
+    attached = false
+    shown.removeAll()
+  }
+
+  func triggerEvent(eventName: String) throws {
+    fiam.triggerEvent(eventName)
+  }
+
+  func setMessagesSuppressed(suppressed: Bool) throws {
+    fiam.messageDisplaySuppressed = suppressed
+  }
+
+  func setAutomaticDataCollectionEnabled(enabled: Bool) throws {
+    fiam.automaticDataCollectionEnabled = enabled
+  }
+
+  func impressionDetected(displayId: String) throws {
+    guard let entry = shown[displayId] else { return }
+    entry.delegate.impressionDetected?(for: entry.message)
+  }
+
+  func messageClicked(displayId: String, action: FiamActionKind) throws {
+    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    guard let target = Self.action(for: entry.message, kind: action) else {
+      entry.delegate.messageDismissed?(entry.message, dismissType: .typeUserTapClose)
+      return
+    }
+    entry.delegate.messageClicked?(entry.message, with: target)
+  }
+
+  func messageDismissed(displayId: String, dismissType: FiamDismissType) throws {
+    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    let type: InAppMessagingDismissType
+    switch dismissType {
+    case .swipe: type = .typeUserSwipe
+    case .click: type = .typeUserTapClose
+    case .auto: type = .typeAuto
+    case .unknown: type = .unspecified
+    }
+    entry.delegate.messageDismissed?(entry.message, dismissType: type)
+  }
+
+  func displayErrorEncountered(displayId: String, error: FiamDisplayError) throws {
+    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    let code: InAppMessagingDisplayRenderError.Code =
+      error == .render ? .unspecifiedError : .imageDataInvalid
+    entry.delegate.displayError?(for: entry.message, error: InAppMessagingDisplayRenderError(code) as NSError)
+  }
+
+  public func displayMessage(
+    _ messageForDisplay: InAppMessagingDisplayMessage,
+    displayDelegate: InAppMessagingDisplayDelegate
+  ) {
+    guard attached else {
+      displayDelegate.displayError?(
+        for: messageForDisplay,
+        error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+      return
+    }
+    let displayId = String(nextId)
+    nextId += 1
+    shown[displayId] = (messageForDisplay, displayDelegate)
+    let payload = Self.toPigeon(displayId: displayId, message: messageForDisplay)
+    Task { @MainActor in
+      do {
+        try await flutterApi.displayMessage(message: payload)
+      } catch {
+        guard let entry = shown.removeValue(forKey: displayId) else { return }
+        entry.delegate.displayError?(
+          for: entry.message,
+          error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+      }
+    }
+  }
+
+  private static func action(for message: InAppMessagingDisplayMessage, kind: FiamActionKind)
+    -> InAppMessagingAction?
+  {
+    switch message {
+    case let card as InAppMessagingCardDisplay:
+      switch kind {
+      case .primary:
+        return InAppMessagingAction(
+          actionText: card.primaryActionButton.buttonText, actionURL: card.primaryActionURL)
+      case .secondary:
+        guard let button = card.secondaryActionButton else { return nil }
+        return InAppMessagingAction(actionText: button.buttonText, actionURL: card.secondaryActionURL)
+      case .message:
+        return nil
+      }
+    case let modal as InAppMessagingModalDisplay:
+      return InAppMessagingAction(
+        actionText: modal.actionButton?.buttonText, actionURL: modal.actionURL)
+    case let banner as InAppMessagingBannerDisplay:
+      return InAppMessagingAction(actionText: nil, actionURL: banner.actionURL)
+    case let image as InAppMessagingImageOnlyDisplay:
+      return InAppMessagingAction(actionText: nil, actionURL: image.actionURL)
+    default:
+      return nil
+    }
+  }
+
+  private static func argb(_ color: UIColor) -> Int64 {
+    var r: CGFloat = 0
+    var g: CGFloat = 0
+    var b: CGFloat = 0
+    var a: CGFloat = 0
+    color.getRed(&r, green: &g, blue: &b, alpha: &a)
+    func byte(_ v: CGFloat) -> Int64 { Int64((min(max(v, 0), 1) * 255).rounded()) }
+    return byte(a) << 24 | byte(r) << 16 | byte(g) << 8 | byte(b)
+  }
+
+  private static func button(_ button: InAppMessagingActionButton?, url: URL?) -> FiamAction? {
+    guard button != nil || url != nil else { return nil }
+    return FiamAction(
+      url: url?.absoluteString,
+      button: button.map {
+        FiamButton(
+          text: $0.buttonText, textColor: argb($0.buttonTextColor),
+          backgroundColor: argb($0.buttonBackgroundColor))
+      })
+  }
+
+  static func toPigeon(displayId: String, message: InAppMessagingDisplayMessage) -> FiamMessage {
+    var data: [String: String] = [:]
+    for (key, value) in message.appData ?? [:] {
+      data["\(key)"] = "\(value)"
+    }
+    let info = message.campaignInfo
+    var out = FiamMessage(
+      displayId: displayId, campaignId: info.messageID, campaignName: info.campaignName,
+      isTestMessage: info.renderAsTestMessage, type: .unsupported, data: data)
+
+    switch message {
+    case let card as InAppMessagingCardDisplay:
+      out.type = .card
+      out.title = card.title
+      out.titleColor = argb(card.textColor)
+      out.body = card.body
+      out.bodyColor = argb(card.textColor)
+      out.backgroundColor = argb(card.displayBackgroundColor)
+      out.imageUrl = card.portraitImageData.imageURL
+      out.landscapeImageUrl = card.landscapeImageData?.imageURL
+      out.primaryAction = button(card.primaryActionButton, url: card.primaryActionURL)
+      out.secondaryAction = button(card.secondaryActionButton, url: card.secondaryActionURL)
+    case let modal as InAppMessagingModalDisplay:
+      out.type = .modal
+      out.title = modal.title
+      out.titleColor = argb(modal.textColor)
+      out.body = modal.bodyText
+      out.bodyColor = argb(modal.textColor)
+      out.backgroundColor = argb(modal.displayBackgroundColor)
+      out.imageUrl = modal.imageData?.imageURL
+      out.primaryAction = button(modal.actionButton, url: modal.actionURL)
+    case let banner as InAppMessagingBannerDisplay:
+      out.type = .banner
+      out.title = banner.title
+      out.titleColor = argb(banner.textColor)
+      out.body = banner.bodyText
+      out.bodyColor = argb(banner.textColor)
+      out.backgroundColor = argb(banner.displayBackgroundColor)
+      out.imageUrl = banner.imageData?.imageURL
+      out.messageAction = button(nil, url: banner.actionURL)
+    case let image as InAppMessagingImageOnlyDisplay:
+      out.type = .imageOnly
+      out.imageUrl = image.imageData.imageURL
+      out.messageAction = button(nil, url: image.actionURL)
+    default:
+      break
+    }
+    return out
+  }
+}
