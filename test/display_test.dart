@@ -73,6 +73,41 @@ void main() {
 
     expect(calls.last, 'messageDismissed 7 FiamDismissType.click');
   });
+
+  testWidgets('a second message waits until the first is closed', (
+    tester,
+  ) async {
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(_app(key));
+    await FiamCustomDisplay.instance.initialize(navigatorKey: key);
+
+    FiamCustomDisplay.instance.displayMessage(modal());
+    await tester.pumpAndSettle();
+    FiamCustomDisplay.instance.displayMessage(
+      modal()
+        ..displayId = '8'
+        ..title = 'Second',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hello'), findsOneWidget);
+    expect(find.text('Second'), findsNothing);
+    expect(
+      calls,
+      contains('displayErrorEncountered 8 FiamDisplayError.render'),
+    );
+    expect(calls, isNot(contains('impressionDetected 8')));
+
+    await tester.tap(find.text('Go'));
+    await tester.pumpAndSettle();
+    FiamCustomDisplay.instance.displayMessage(
+      modal()
+        ..displayId = '9'
+        ..title = 'Third',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Third'), findsOneWidget);
+  });
 }
 
 /// A bare app, so the tests prove nothing depends on Material.
