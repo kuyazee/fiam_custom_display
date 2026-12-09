@@ -195,7 +195,7 @@ On `FiamCustomDisplay.instance`: `triggerEvent(eventName)`, `setMessagesSuppress
 
 ## Platforms and requirements
 
-- Android (`minSdk` 24) and iOS (15 or later; works with Swift Package Manager and CocoaPods). Other platforms are not supported.
+- Android (`minSdk` 24, Kotlin 2.0 or later, as Firebase's Android libraries need) and iOS (15 or later; works with Swift Package Manager and CocoaPods). Other platforms are not supported.
 - Requires Flutter 3.24 or later and Dart 3.5 or later, with `firebase_core` 4 or 5.
 - Imports `package:flutter/widgets.dart` only, so it works with `package:flutter/material.dart` and Flutter 3.50 apps that moved to `package:material_ui`.
 

@@ -143,6 +143,10 @@ jobs:
           # Firebase needs minSdk 24 and compileSdk 36. Older templates
           # default lower, so set both the way an app using the plugin must.
           sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 24/; s/compileSdk(Version)? *=? *flutter\.compileSdkVersion/compileSdk = 36/' android/app/build.gradle*
+          # Firebase's Android libraries are built with Kotlin 2.1, which
+          # Kotlin 1.x cannot read. Older templates pin Kotlin 1.x.
+          sed -i -E 's/(org\.jetbrains\.kotlin\.android"?\)? version )"1\.[0-9.]+"/\1"2.1.0"/' android/settings.gradle*
+          grep -n "kotlin.android" android/settings.gradle*
           flutter build apk --debug
 
       - name: Build the example
