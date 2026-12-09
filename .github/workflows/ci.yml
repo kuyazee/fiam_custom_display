@@ -65,6 +65,7 @@ jobs:
       - name: Get packages at the floor
         if: matrix.flutter == '3.24.x'
         run: |
+          rm -rf example
           flutter pub remove pigeon
           flutter pub get
 
