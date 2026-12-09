@@ -30,7 +30,7 @@ custom data:
   art: languages      # picture drawn in Flutter, no image URL
 ```
 
-</td><td width="40%"><img src="https://raw.githubusercontent.com/kuyazee/fiam_custom_display/main/screenshots/crit-1-release.png" alt="Crit Alarm new release card" width="260"></td></tr></table>
+</td><td width="40%"><img src="screenshots/crit-1-release.png" alt="Crit Alarm new release card" width="260"></td></tr></table>
 
 ### Upgrade offer
 
@@ -49,7 +49,7 @@ custom data:
   art: cloud
 ```
 
-</td><td width="40%"><img src="https://raw.githubusercontent.com/kuyazee/fiam_custom_display/main/screenshots/crit-2-upgrade.png" alt="Crit Alarm upgrade offer modal" width="260"></td></tr></table>
+</td><td width="40%"><img src="screenshots/crit-2-upgrade.png" alt="Crit Alarm upgrade offer modal" width="260"></td></tr></table>
 
 ### Feature tip
 
@@ -67,7 +67,7 @@ custom data:
   art: watching
 ```
 
-</td><td width="40%"><img src="https://raw.githubusercontent.com/kuyazee/fiam_custom_display/main/screenshots/crit-3-check.png" alt="Crit Alarm feature tip banner" width="260"></td></tr></table>
+</td><td width="40%"><img src="screenshots/crit-3-check.png" alt="Crit Alarm feature tip banner" width="260"></td></tr></table>
 
 ### One-question survey
 
@@ -89,7 +89,7 @@ custom data:
   thanks: Noted. Crit thanks you.
 ```
 
-</td><td width="40%"><img src="https://raw.githubusercontent.com/kuyazee/fiam_custom_display/main/screenshots/crit-4-survey.png" alt="Crit Alarm one-question survey card" width="260"></td></tr></table>
+</td><td width="40%"><img src="screenshots/crit-4-survey.png" alt="Crit Alarm one-question survey card" width="260"></td></tr></table>
 
 ### Seasonal campaign
 
@@ -105,7 +105,7 @@ custom data:
   cue: Set a fire drill
 ```
 
-</td><td width="40%"><img src="https://raw.githubusercontent.com/kuyazee/fiam_custom_display/main/screenshots/crit-5-season.png" alt="Crit Alarm seasonal December message" width="260"></td></tr></table>
+</td><td width="40%"><img src="screenshots/crit-5-season.png" alt="Crit Alarm seasonal December message" width="260"></td></tr></table>
 
 Firebase still handles targeting, triggers, frequency and reports. The app only draws. Here is Crit Alarm's builder, shortened:
 
