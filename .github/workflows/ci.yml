@@ -140,6 +140,9 @@ jobs:
           flutter create --platforms=android --project-name host_app "$RUNNER_TEMP/host_app"
           cd "$RUNNER_TEMP/host_app"
           flutter pub add fiam_custom_display --path "$GITHUB_WORKSPACE"
+          # Firebase needs minSdk 24 and compileSdk 36. Older templates
+          # default lower, so set both the way an app using the plugin must.
+          sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 24/; s/compileSdk(Version)? *=? *flutter\.compileSdkVersion/compileSdk = 36/' android/app/build.gradle*
           flutter build apk --debug
 
       - name: Build the example
