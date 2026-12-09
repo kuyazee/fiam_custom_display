@@ -4,7 +4,7 @@ Draw Firebase In-App Messaging campaigns with your own Flutter widgets on Androi
 
 [![pub package](https://img.shields.io/pub/v/fiam_custom_display.svg)](https://pub.dev/packages/fiam_custom_display) [![CI](https://github.com/kuyazee/fiam_custom_display/actions/workflows/ci.yml/badge.svg)](https://github.com/kuyazee/fiam_custom_display/actions/workflows/ci.yml) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-The official FlutterFire plugin `firebase_in_app_messaging` has no way to change how messages look. Both native Firebase SDKs allow a custom display component, so this plugin registers one and hands each message to Dart.
+With the official FlutterFire plugin `firebase_in_app_messaging`, you can't customize messages directly with Flutter code. Both native Firebase SDKs allow a custom display component, so this plugin registers one and hands each message to Dart.
 
 ## Examples from Crit Alarm
 
