@@ -20,26 +20,26 @@ void main() {
     ]) {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMessageHandler('$prefix$method', (data) async {
-            final args = codec.decodeMessage(data) as List<Object?>?;
-            calls.add([method, ...?args].join(' '));
-            return codec.encodeMessage(<Object?>[null]);
-          });
+        final args = codec.decodeMessage(data) as List<Object?>?;
+        calls.add([method, ...?args].join(' '));
+        return codec.encodeMessage(<Object?>[null]);
+      });
     }
   });
 
   FiamMessage modal() => FiamMessage(
-    displayId: '7',
-    campaignId: 'c',
-    campaignName: 'Spring',
-    isTestMessage: true,
-    type: FiamMessageType.modal,
-    title: 'Hello',
-    primaryAction: FiamAction(
-      url: 'https://example.com',
-      button: FiamButton(text: 'Go'),
-    ),
-    data: {},
-  );
+        displayId: '7',
+        campaignId: 'c',
+        campaignName: 'Spring',
+        isTestMessage: true,
+        type: FiamMessageType.modal,
+        title: 'Hello',
+        primaryAction: FiamAction(
+          url: 'https://example.com',
+          button: FiamButton(text: 'Go'),
+        ),
+        data: {},
+      );
 
   testWidgets('reports one impression and the click', (tester) async {
     final key = GlobalKey<NavigatorState>();
@@ -112,11 +112,11 @@ void main() {
 
 /// A bare app, so the tests prove nothing depends on Material.
 Widget _app(GlobalKey<NavigatorState> key) => WidgetsApp(
-  navigatorKey: key,
-  color: const Color(0xFFFFFFFF),
-  home: const SizedBox(),
-  pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
-    settings: settings,
-    pageBuilder: (context, _, _) => builder(context),
-  ),
-);
+      navigatorKey: key,
+      color: const Color(0xFFFFFFFF),
+      home: const SizedBox(),
+      pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+        settings: settings,
+        pageBuilder: (context, animation, secondary) => builder(context),
+      ),
+    );

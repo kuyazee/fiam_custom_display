@@ -4,6 +4,7 @@ version: 0.1.0
 repository: https://github.com/kuyazee/fiam_custom_display
 issue_tracker: https://github.com/kuyazee/fiam_custom_display/issues
 topics:
+  - flutter
   - firebase
   - in-app-messaging
   - marketing
@@ -18,8 +19,8 @@ screenshots:
     path: screenshots/crit-5-season.png
 
 environment:
-  sdk: ^3.12.0
-  flutter: ">=3.44.0"
+  sdk: ^3.5.0
+  flutter: ">=3.24.0"
 
 dependencies:
   # Only pins the native Firebase SDK version. No Dart API from it is used.
@@ -30,9 +31,12 @@ dependencies:
   meta: ^1.15.0
 
 dev_dependencies:
-  flutter_lints: ^6.0.0
+  # 4.x is the newest that resolves on the Flutter 3.24 floor.
+  flutter_lints: ">=4.0.0 <7.0.0"
   flutter_test:
     sdk: flutter
+  # Code generator only. CI removes it on the floor job, where it does not
+  # resolve. Apps that depend on this package never see dev dependencies.
   pigeon: ^30.0.0
 
 flutter:

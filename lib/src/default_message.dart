@@ -22,7 +22,8 @@ class FiamDefaultMessage extends StatelessWidget {
     BuildContext context,
     FiamMessage message,
     FiamMessageController controller,
-  ) => FiamDefaultMessage(message: message, controller: controller);
+  ) =>
+      FiamDefaultMessage(message: message, controller: controller);
 
   static const _white = Color(0xFFFFFFFF);
   static const _ink = Color(0xFF1C1B1F);
@@ -49,23 +50,24 @@ class FiamDefaultMessage extends StatelessWidget {
   Color? _color(int? argb) => argb == null ? null : Color(argb);
 
   Widget _image(String url, {BoxFit fit = BoxFit.cover}) => Image.network(
-    url,
-    fit: fit,
-    errorBuilder: (context, error, stack) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => controller.fail(FiamDisplayError.imageFetch),
+        url,
+        fit: fit,
+        errorBuilder: (context, error, stack) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => controller.fail(FiamDisplayError.imageFetch),
+          );
+          return const SizedBox.shrink();
+        },
       );
-      return const SizedBox.shrink();
-    },
-  );
 
   BoxDecoration _card(double radius) => BoxDecoration(
-    color: _background,
-    borderRadius: BorderRadius.circular(radius),
-    boxShadow: const [
-      BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 8)),
-    ],
-  );
+        color: _background,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: const [
+          BoxShadow(
+              color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 8)),
+        ],
+      );
 
   Widget _centered(BuildContext context, Widget child) {
     final width = MediaQuery.sizeOf(context).width;
@@ -197,9 +199,8 @@ class FiamDefaultMessage extends StatelessWidget {
     FiamActionKind kind, {
     required bool filled,
   }) {
-    final background = filled
-        ? _color(button.backgroundColor) ?? _accent
-        : null;
+    final background =
+        filled ? _color(button.backgroundColor) ?? _accent : null;
     final foreground = _color(button.textColor) ?? (filled ? _white : _accent);
     return Semantics(
       button: true,
@@ -243,20 +244,21 @@ class FiamDefaultMessage extends StatelessWidget {
   }
 
   Widget _closeButton() => Semantics(
-    button: true,
-    label: 'Close',
-    child: GestureDetector(
-      onTap: () => controller.dismiss(FiamDismissType.click),
-      child: Container(
-        width: 32,
-        height: 32,
-        alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: Color(0x99000000),
-          shape: BoxShape.circle,
+        button: true,
+        label: 'Close',
+        child: GestureDetector(
+          onTap: () => controller.dismiss(FiamDismissType.click),
+          child: Container(
+            width: 32,
+            height: 32,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: Color(0x99000000),
+              shape: BoxShape.circle,
+            ),
+            child:
+                const Text('✕', style: TextStyle(color: _white, fontSize: 14)),
+          ),
         ),
-        child: const Text('✕', style: TextStyle(color: _white, fontSize: 14)),
-      ),
-    ),
-  );
+      );
 }
