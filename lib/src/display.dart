@@ -7,12 +7,11 @@ import 'default_message.dart';
 import 'messages.g.dart';
 
 /// Builds the widget for one message. Report the outcome through [controller].
-typedef FiamMessageBuilder =
-    Widget Function(
-      BuildContext context,
-      FiamMessage message,
-      FiamMessageController controller,
-    );
+typedef FiamMessageBuilder = Widget Function(
+  BuildContext context,
+  FiamMessage message,
+  FiamMessageController controller,
+);
 
 /// Replaces the native Firebase In-App Messaging UI with Flutter widgets.
 ///

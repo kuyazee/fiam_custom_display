@@ -23,8 +23,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The floor in pubspec.yaml. It is also the contributor SDK, which
-          # enforces formatting and analyzer infos.
+          # The floor in pubspec.yaml. Only the package is checked here: the
+          # example uses package:material_ui, which needs a newer Flutter.
+          - flutter: 3.24.x
+            version: 3.24.x
+            channel: stable
+          # The contributor SDK, which enforces formatting and analyzer infos.
           - flutter: 3.44.9
             version: 3.44.9
             channel: stable
@@ -56,10 +60,24 @@ jobs:
       - name: Show the Flutter version
         run: flutter --version
 
+      # pigeon is a dev tool that needs a newer Dart than the floor. Apps that
+      # depend on this package never resolve dev dependencies.
+      - name: Get packages at the floor
+        if: matrix.flutter == '3.24.x'
+        run: |
+          rm -rf example
+          flutter pub remove pigeon
+          flutter pub get
+
       - name: Get packages
+        if: matrix.flutter != '3.24.x'
         run: |
           flutter pub get
           (cd example && flutter pub get)
+
+      - name: Analyze the package at the floor
+        if: matrix.flutter == '3.24.x'
+        run: flutter analyze --no-fatal-infos lib test
 
       - name: Check formatting and strict analysis
         if: matrix.flutter == '3.44.9'
@@ -69,13 +87,14 @@ jobs:
 
       # Covers lib/, test/ and example/.
       - name: Analyze
-        if: matrix.flutter != '3.44.9'
+        if: matrix.flutter != '3.44.9' && matrix.flutter != '3.24.x'
         run: flutter analyze --no-fatal-infos
 
       - name: Test the package
         run: flutter test
 
       - name: Test the example
+        if: matrix.flutter != '3.24.x'
         run: flutter test
         working-directory: example
 
@@ -86,6 +105,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - flutter: 3.24.x
+            version: 3.24.x
           - flutter: 3.44.9
             version: 3.44.9
           - flutter: 3.50.x
@@ -119,6 +140,13 @@ jobs:
           flutter create --platforms=android --project-name host_app "$RUNNER_TEMP/host_app"
           cd "$RUNNER_TEMP/host_app"
           flutter pub add fiam_custom_display --path "$GITHUB_WORKSPACE"
+          # Firebase needs minSdk 24 and compileSdk 36. Older templates
+          # default lower, so set both the way an app using the plugin must.
+          sed -i -E 's/minSdk(Version)? *=? *flutter\.minSdkVersion/minSdk = 24/; s/compileSdk(Version)? *=? *flutter\.compileSdkVersion/compileSdk = 36/' android/app/build.gradle*
+          # Firebase's Android libraries are built with Kotlin 2.1, which
+          # Kotlin 1.x cannot read. Older templates pin Kotlin 1.x.
+          sed -i -E 's/(org\.jetbrains\.kotlin\.android"?\)? version )"1\.[0-9.]+"/\1"2.1.0"/' android/settings.gradle*
+          grep -n "kotlin.android" android/settings.gradle*
           flutter build apk --debug
 
       - name: Build the example
@@ -133,6 +161,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - flutter: 3.24.x
+            version: 3.24.x
           - flutter: 3.44.9
             version: 3.44.9
           - flutter: stable
@@ -149,7 +179,18 @@ jobs:
           cache: true
 
       # A simulator build needs no signing and compiles the Swift plugin
-      # against the Firebase version firebase_core pins.
+      # against the Firebase version firebase_core pins. The example needs a
+      # newer Flutter, so the floor builds a new app instead.
+      - name: Build a new app that depends on the plugin
+        if: matrix.flutter == '3.24.x'
+        run: |
+          flutter create --platforms=ios --project-name host_app "$RUNNER_TEMP/host_app"
+          cd "$RUNNER_TEMP/host_app"
+          flutter pub add fiam_custom_display --path "$GITHUB_WORKSPACE"
+          sed -i '' "s/# platform :ios, '[0-9.]*'/platform :ios, '15.0'/" ios/Podfile
+          flutter build ios --simulator --debug
+
       - name: Build the example for the simulator
+        if: matrix.flutter != '3.24.x'
         run: flutter build ios --simulator --debug
         working-directory: example
