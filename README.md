@@ -12,72 +12,69 @@ The official FlutterFire plugin `firebase_in_app_messaging` has no way to change
 
 ### New release
 
-Crit Alarm shows this once on the first open after updating to 1.1.0.
-
-<table><tr><td width="60%">
+<p align="center"><img src="screenshots/crit-1-release.png" alt="Crit Alarm new release card" width="220"></p>
 
 ```yaml
 type: card
 title: Crit Alarm in 15 languages
 body: >-
-  Switch your app language in Settings. Same
-  yellow face, fewer things lost in translation.
+  Switch your app language in
+  Settings. Same yellow face, fewer
+  things lost in translation.
 primary button: Choose language
 secondary button: Not now
 custom data:
-  layout: whats_new   # builder adds the version badge
-  version: 1.1.0
-  art: languages      # picture drawn in Flutter, no image URL
+  layout: whats_new
+  # Drawn in Flutter, no image URL
+  art: languages
 ```
-
-</td><td width="40%"><img src="screenshots/crit-1-release.png" alt="Crit Alarm new release card" width="260"></td></tr></table>
 
 ### Upgrade offer
 
 A free user sees this after acknowledging a third real alarm, and the button opens the in-app plan screen.
 
-<table><tr><td width="60%">
+<p align="center"><img src="screenshots/crit-2-upgrade.png" alt="Crit Alarm upgrade offer modal" width="220"></p>
 
 ```yaml
 type: modal
 title: More room for critical topics
 body: >-
-  Your phone has been busy. Cloud raises the caps
-  on critical topics and daily priority pushes.
+  Your phone has been busy. Cloud
+  raises the caps on critical topics
+  and daily priority pushes.
 button: See Cloud
 custom data:
   art: cloud
 ```
 
-</td><td width="40%"><img src="screenshots/crit-2-upgrade.png" alt="Crit Alarm upgrade offer modal" width="260"></td></tr></table>
-
 ### Feature tip
 
 After two weeks with no test alert, this banner appears at the top and closes by itself.
 
-<table><tr><td width="60%">
+<p align="center"><img src="screenshots/crit-3-check.png" alt="Crit Alarm feature tip banner" width="220"></p>
 
 ```yaml
 type: banner
 title: Will this phone actually ring?
 body: >-
-  Settings drift when things are quiet. Check what
-  could silence your alerts while nothing is on fire.
+  Settings drift when things are
+  quiet. Check what could silence
+  your alerts while nothing is on
+  fire.
 custom data:
   art: watching
 ```
-
-</td><td width="40%"><img src="screenshots/crit-3-check.png" alt="Crit Alarm feature tip banner" width="260"></td></tr></table>
 
 ### One-question survey
 
 A week after the first topic, this card asks where alerts start. Tap an answer to see a thank-you before it closes.
 
-<table><tr><td width="60%">
+<p align="center"><img src="screenshots/crit-4-survey.png" alt="Crit Alarm one-question survey card" width="220"></p>
 
 ```yaml
 type: card
-title: Where do most of your alerts start?
+title: >-
+  Where do most of your alerts start?
 custom data:
   layout: survey
   question_id: alert_source
@@ -89,13 +86,11 @@ custom data:
   thanks: Noted. Crit thanks you.
 ```
 
-</td><td width="40%"><img src="screenshots/crit-4-survey.png" alt="Crit Alarm one-question survey card" width="260"></td></tr></table>
-
 ### Seasonal campaign
 
 Shown once in December.
 
-<table><tr><td width="60%">
+<p align="center"><img src="screenshots/crit-5-season.png" alt="Crit Alarm seasonal December message" width="220"></p>
 
 ```yaml
 type: image only
@@ -104,8 +99,6 @@ custom data:
   headline: On-call this December?
   cue: Set a fire drill
 ```
-
-</td><td width="40%"><img src="screenshots/crit-5-season.png" alt="Crit Alarm seasonal December message" width="260"></td></tr></table>
 
 Firebase still handles targeting, triggers, frequency and reports. The app only draws. Here is Crit Alarm's builder, shortened:
 
