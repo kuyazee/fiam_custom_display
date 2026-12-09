@@ -1,3 +1,7 @@
+## 0.1.1
+
+- Corrects the README's description of the official `firebase_in_app_messaging` plugin.
+
 ## 0.1.0
 
 - Registers a Flutter display component with the headless Firebase In-App Messaging SDK on Android and iOS.

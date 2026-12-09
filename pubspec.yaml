@@ -1,6 +1,6 @@
 name: fiam_custom_display
 description: Draw Firebase In-App Messaging campaigns with your own Flutter widgets on Android and iOS, in place of the stock native layouts.
-version: 0.1.0
+version: 0.1.1
 repository: https://github.com/kuyazee/fiam_custom_display
 issue_tracker: https://github.com/kuyazee/fiam_custom_display/issues
 topics:
