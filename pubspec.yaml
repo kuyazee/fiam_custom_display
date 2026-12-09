@@ -7,6 +7,15 @@ topics:
   - firebase
   - in-app-messaging
   - marketing
+screenshots:
+  - description: A release card drawn with Flutter widgets in Crit Alarm.
+    path: screenshots/crit-1-release.png
+  - description: An upgrade modal drawn with Flutter widgets in Crit Alarm.
+    path: screenshots/crit-2-upgrade.png
+  - description: A one-question survey built from campaign custom data in Crit Alarm.
+    path: screenshots/crit-4-survey.png
+  - description: A seasonal image-only campaign drawn in Flutter in Crit Alarm.
+    path: screenshots/crit-5-season.png
 
 environment:
   sdk: ^3.12.0

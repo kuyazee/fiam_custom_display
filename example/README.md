@@ -13,14 +13,14 @@ flutterfire configure
 flutter run
 ```
 
-Under "Samples", tap Card, Modal, Banner, Image only, or "Custom sheet (data layout: sheet)" to show
-a built-in sample message the same way a campaign would, through the same builder. Firebase ignores
+Under "Samples", tap one of the seven use cases (release, upgrade, feature tip, survey, seasonal,
+feature discovery, policy notice) to show a built-in sample message the same way a campaign would, through the same builder. Firebase ignores
 the clicks and dismisses from samples, so they do not show up in campaign reports.
 
 In the Firebase console, create an In-App Messaging campaign with trigger `example_trigger`
 (a custom event) and press the button.
 
-Add custom data `layout` = `sheet` to the campaign to see the bottom sheet layout in
+Add custom data `layout` = `survey` to the campaign to see the survey layout in
 [`lib/main.dart`](lib/main.dart); without it the example uses `FiamDefaultMessage`.
 
 All code is in [`lib/main.dart`](lib/main.dart).
