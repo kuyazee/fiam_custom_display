@@ -19,6 +19,10 @@ typedef FiamMessageBuilder =
 /// Banners show at the top of the screen in an overlay and close by themselves
 /// after [bannerDuration]. Every other type opens as a dialog route.
 ///
+/// Only one message is on screen at a time. A message that arrives while
+/// another is showing is not drawn: it goes back to Firebase as a render
+/// error, so Firebase can offer it again later.
+///
 /// Only `package:flutter/widgets.dart` is used, so it works under a
 /// `MaterialApp` from either `package:flutter/material.dart` or
 /// `package:material_ui`, a `CupertinoApp`, or a plain `WidgetsApp`.
@@ -32,6 +36,7 @@ class FiamCustomDisplay implements FiamFlutterApi {
   FiamMessageBuilder _builder = FiamDefaultMessage.builder;
   Duration _bannerDuration = const Duration(seconds: 12);
   String _barrierLabel = 'Dismiss';
+  FiamMessageController? _current;
 
   /// Starts receiving messages. Call after `Firebase.initializeApp`.
   ///
@@ -71,7 +76,8 @@ class FiamCustomDisplay implements FiamFlutterApi {
   @override
   void displayMessage(FiamMessage message) {
     final navigator = _navigatorKey?.currentState;
-    if (navigator == null) {
+    final busy = _current != null && !_current!.isDone;
+    if (navigator == null || busy) {
       _host.displayErrorEncountered(message.displayId, FiamDisplayError.render);
       return;
     }
@@ -89,6 +95,7 @@ class FiamCustomDisplay implements FiamFlutterApi {
       timer?.cancel();
       entry.remove();
     });
+    _current = controller;
     entry = OverlayEntry(
       builder: (context) => _Impression(
         controller: controller,
@@ -107,6 +114,7 @@ class FiamCustomDisplay implements FiamFlutterApi {
     final controller = FiamMessageController(message, _host, () {
       if (open) navigator.pop();
     });
+    _current = controller;
     showGeneralDialog<void>(
       context: navigator.context,
       barrierDismissible: true,
