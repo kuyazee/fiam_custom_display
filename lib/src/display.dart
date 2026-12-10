@@ -104,9 +104,10 @@ class FiamCustomDisplay implements FiamFlutterApi {
   /// call from `initState` or a navigator callback.
   ///
   /// The `heldMessageTimeout` given to [initialize] counts from when the
-  /// message arrived. When it runs out before the message is shown, held or
-  /// waiting after a release, the message goes back to Firebase as a render
-  /// error.
+  /// message arrived until its route is opened. When it runs out first, held
+  /// or waiting after a release, the message goes back to Firebase as a
+  /// render error. A release made before any navigator is mounted shows
+  /// nothing; call this with false again once one is.
   void setMessagesHeld(bool held) {
     _held = held;
     if (!held && _heldMessage != null) _scheduleShowHeld();
@@ -187,12 +188,15 @@ class FiamCustomDisplay implements FiamFlutterApi {
     // Out of the slot while the route opens, so a dispose from a navigator
     // callback cannot report it as unshown.
     _heldMessage = null;
+    final timer = _heldTimer;
+    _heldTimer = null;
     if (_show(message)) {
-      _heldTimer?.cancel();
-      _heldTimer = null;
-      _heldClock.stop();
+      timer?.cancel();
+      // A navigator callback can hold a new message while this one opens.
+      if (_heldMessage == null) _heldClock.stop();
     } else {
       _heldMessage = message;
+      _heldTimer = timer;
     }
   }
 
