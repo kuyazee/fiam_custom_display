@@ -1,3 +1,7 @@
+## Unreleased
+
+- Adds `setMessagesHeld`, which keeps one message back and shows it when released, for example when the user returns to the home screen. A held message goes back to Firebase after `heldMessageTimeout` (10 minutes by default).
+
 ## 0.1.1
 
 - Corrects the README's description of the official `firebase_in_app_messaging` plugin.

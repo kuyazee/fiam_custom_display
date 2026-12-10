@@ -13,6 +13,7 @@ void main() {
     const codec = FiamHostApi.pigeonChannelCodec;
     for (final method in [
       'attach',
+      'detach',
       'impressionDetected',
       'messageClicked',
       'messageDismissed',
@@ -107,6 +108,141 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Third'), findsOneWidget);
+    key.currentState!.pop();
+    await tester.pumpAndSettle();
+  });
+  group('held messages', () {
+    tearDown(() async {
+      await FiamCustomDisplay.instance.dispose();
+    });
+
+    testWidgets('waits while held and shows on release', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(_app(key));
+      await FiamCustomDisplay.instance.initialize(navigatorKey: key);
+
+      FiamCustomDisplay.instance.setMessagesHeld(true);
+      FiamCustomDisplay.instance.displayMessage(modal());
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsNothing);
+      expect(calls, ['attach']);
+
+      FiamCustomDisplay.instance.setMessagesHeld(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsOneWidget);
+      expect(calls, ['attach', 'impressionDetected 7']);
+
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+      expect(calls.last, 'messageClicked 7 FiamActionKind.primary');
+    });
+
+    testWidgets('keeps the first held message and turns the next away', (
+      tester,
+    ) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(_app(key));
+      await FiamCustomDisplay.instance.initialize(navigatorKey: key);
+
+      FiamCustomDisplay.instance.setMessagesHeld(true);
+      FiamCustomDisplay.instance.displayMessage(modal());
+      FiamCustomDisplay.instance.displayMessage(
+        modal()
+          ..displayId = '8'
+          ..title = 'Second',
+      );
+      await tester.pumpAndSettle();
+      expect(calls,
+          ['attach', 'displayErrorEncountered 8 FiamDisplayError.render']);
+
+      FiamCustomDisplay.instance.setMessagesHeld(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsOneWidget);
+      expect(find.text('Second'), findsNothing);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a held message runs out after the timeout', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(_app(key));
+      await FiamCustomDisplay.instance.initialize(
+        navigatorKey: key,
+        heldMessageTimeout: const Duration(minutes: 1),
+      );
+
+      FiamCustomDisplay.instance.setMessagesHeld(true);
+      FiamCustomDisplay.instance.displayMessage(modal());
+      await tester.pump(const Duration(seconds: 61));
+      expect(calls.last, 'displayErrorEncountered 7 FiamDisplayError.render');
+
+      FiamCustomDisplay.instance.setMessagesHeld(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsNothing);
+      expect(calls, isNot(contains('impressionDetected 7')));
+    });
+
+    testWidgets('released while another message is open, it shows next', (
+      tester,
+    ) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(_app(key));
+      await FiamCustomDisplay.instance.initialize(navigatorKey: key);
+
+      FiamCustomDisplay.instance.displayMessage(modal());
+      await tester.pumpAndSettle();
+      FiamCustomDisplay.instance.setMessagesHeld(true);
+      FiamCustomDisplay.instance.displayMessage(
+        modal()
+          ..displayId = '8'
+          ..title = 'Second',
+      );
+      FiamCustomDisplay.instance.setMessagesHeld(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsOneWidget);
+      expect(find.text('Second'), findsNothing);
+      expect(calls,
+          isNot(contains('displayErrorEncountered 8 FiamDisplayError.render')));
+
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second'), findsOneWidget);
+      expect(calls, contains('impressionDetected 8'));
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('released with no navigator, it stays held', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await FiamCustomDisplay.instance.initialize(navigatorKey: key);
+
+      FiamCustomDisplay.instance.setMessagesHeld(true);
+      FiamCustomDisplay.instance.displayMessage(modal());
+      FiamCustomDisplay.instance.setMessagesHeld(false);
+      expect(calls, ['attach']);
+
+      await tester.pumpWidget(_app(key));
+      FiamCustomDisplay.instance.setMessagesHeld(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsOneWidget);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('dispose hands a held message back first', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(_app(key));
+      await FiamCustomDisplay.instance.initialize(navigatorKey: key);
+
+      FiamCustomDisplay.instance.setMessagesHeld(true);
+      FiamCustomDisplay.instance.displayMessage(modal());
+      await FiamCustomDisplay.instance.dispose();
+      expect(calls, [
+        'attach',
+        'displayErrorEncountered 7 FiamDisplayError.render',
+        'detach',
+      ]);
+    });
   });
 }
 
