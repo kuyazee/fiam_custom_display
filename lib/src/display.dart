@@ -132,7 +132,8 @@ class FiamCustomDisplay implements FiamFlutterApi {
   }
 
   /// Draws [message] and returns true, or returns false when there is no
-  /// navigator or another message is open.
+  /// navigator or another message is open. A route the navigator refuses is
+  /// reported as a render error and also returns true.
   bool _show(FiamMessage message) {
     final navigator = _navigatorKey?.currentState;
     final busy = _current != null && !_current!.isDone;
@@ -145,14 +146,17 @@ class FiamCustomDisplay implements FiamFlutterApi {
         _showDialog(navigator, message);
       }
     } catch (error, stack) {
-      // Keep later messages working when the navigator refuses the route.
+      // The expected case is a debug assertion from a navigator that is
+      // mid-push, which fires before the route is added. Report the message
+      // once and keep later messages working. Returning true stops callers
+      // from holding it again or reporting it a second time.
       _current = previous;
+      _host.displayErrorEncountered(message.displayId, FiamDisplayError.render);
       FlutterError.reportError(FlutterErrorDetails(
         exception: error,
         stack: stack,
         library: 'fiam_custom_display',
       ));
-      return false;
     }
     return true;
   }
