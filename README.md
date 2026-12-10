@@ -189,6 +189,24 @@ Widget buildMessage(
 }
 ```
 
+## Showing a message later
+
+Firebase shows a campaign the moment it triggers, even if the user is in the middle of something. Hold messages while they're busy, then let them through when they reach a calm screen like home:
+
+```dart
+// Leaving home
+FiamCustomDisplay.instance.setMessagesHeld(true);
+
+// Back on home
+FiamCustomDisplay.instance.setMessagesHeld(false);
+```
+
+- One message is kept. Others that arrive in the meantime go back to Firebase unshown.
+- Firebase counts the view only when the message appears.
+- A held message is dropped 10 minutes after it arrived, including one still waiting after a release. Change that with `heldMessageTimeout` on `initialize`.
+- Releasing is safe from `initState`. The message shows after the current frame, once your navigator is mounted and no other message is open. If you release before the navigator exists, release again once it does.
+- `setMessagesSuppressed` works differently: on iOS, Firebase skips messages while suppressed, and they don't come back later. On Android it has no effect.
+
 ## Other calls
 
 On `FiamCustomDisplay.instance`: `triggerEvent(eventName)`, `setMessagesSuppressed(bool)` (for example during onboarding), `setAutomaticDataCollectionEnabled(bool)` and `dispose()`.
