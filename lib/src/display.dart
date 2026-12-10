@@ -20,7 +20,7 @@ typedef FiamMessageBuilder = Widget Function(
 ///
 /// Only one message is on screen at a time. A message that arrives while
 /// another is showing is not drawn: it goes back to Firebase as a render
-/// error. Firebase treats that message as used.
+/// error.
 ///
 /// Call [setMessagesHeld] to keep a message back while the user is busy and
 /// show it later, for example when they return to the home screen.
@@ -43,6 +43,9 @@ class FiamCustomDisplay implements FiamFlutterApi {
   bool _held = false;
   FiamMessage? _heldMessage;
   Timer? _heldTimer;
+  Duration _heldFor = Duration.zero;
+  final Stopwatch _heldClock = Stopwatch();
+  bool _showHeldScheduled = false;
 
   /// Starts receiving messages. Call after `Firebase.initializeApp`.
   ///
@@ -57,6 +60,7 @@ class FiamCustomDisplay implements FiamFlutterApi {
     String barrierLabel = 'Dismiss',
     Duration heldMessageTimeout = const Duration(minutes: 10),
   }) async {
+    assert(heldMessageTimeout > Duration.zero);
     _navigatorKey = navigatorKey;
     _builder = builder ?? FiamDefaultMessage.builder;
     _bannerDuration = bannerDuration;
@@ -67,8 +71,8 @@ class FiamCustomDisplay implements FiamFlutterApi {
   }
 
   /// Stops receiving messages. A held message goes back to Firebase first.
+  /// The value set with [setMessagesHeld] stays as it was.
   Future<void> dispose() async {
-    _held = false;
     _dropHeld();
     FiamFlutterApi.setUp(null);
     await _host.detach();
@@ -79,8 +83,9 @@ class FiamCustomDisplay implements FiamFlutterApi {
 
   /// Holds messages back while true, for example during onboarding.
   ///
-  /// Firebase skips a message that triggers while suppressed. To show it later
-  /// instead, use [setMessagesHeld].
+  /// On iOS, Firebase skips a message that triggers while suppressed. On
+  /// Android the Firebase SDK does not check this flag, so it has no effect
+  /// there. To show a message later instead, use [setMessagesHeld].
   Future<void> setMessagesSuppressed(bool suppressed) =>
       _host.setMessagesSuppressed(suppressed);
 
@@ -89,16 +94,20 @@ class FiamCustomDisplay implements FiamFlutterApi {
   ///
   /// One message is kept. Firebase sends no other message while it waits on
   /// iOS, and later ones go back to Firebase as render errors on Android.
-  /// Firebase counts the impression only when the message appears. After the
-  /// `heldMessageTimeout` given to [initialize], the message goes back to
-  /// Firebase as a render error and is not shown.
+  /// Firebase counts the impression only when the message appears.
   ///
-  /// Setting false shows the message when a navigator is ready and no other
-  /// message is open. Otherwise it waits for the open message to close or for
-  /// the next call with false.
+  /// Setting false shows the message after the current frame, when a
+  /// navigator is ready and no other message is open. Otherwise it waits for
+  /// the open message to close or for the next call with false. It is safe to
+  /// call from `initState` or a navigator callback.
+  ///
+  /// The `heldMessageTimeout` given to [initialize] counts from when the
+  /// message arrived. When it runs out before the message is shown, held or
+  /// waiting after a release, the message goes back to Firebase as a render
+  /// error.
   void setMessagesHeld(bool held) {
     _held = held;
-    if (!held) _showHeld();
+    if (!held && _heldMessage != null) _scheduleShowHeld();
   }
 
   Future<void> setAutomaticDataCollectionEnabled(bool enabled) =>
@@ -108,10 +117,16 @@ class FiamCustomDisplay implements FiamFlutterApi {
   void displayMessage(FiamMessage message) {
     if (_held && _heldMessage == null) {
       _heldMessage = message;
-      _heldTimer = Timer(_heldMessageTimeout, _dropHeld);
+      _heldFor = _heldMessageTimeout;
+      _heldClock
+        ..reset()
+        ..start();
+      _heldTimer = Timer(_heldFor, _dropHeld);
       return;
     }
-    if (_held || !_show(message)) {
+    if (_held || _heldMessage != null || !_show(message)) {
+      // A released message that is still waiting goes first.
+      if (!_held && _heldMessage != null) _scheduleShowHeld();
       _host.displayErrorEncountered(message.displayId, FiamDisplayError.render);
     }
   }
@@ -122,19 +137,56 @@ class FiamCustomDisplay implements FiamFlutterApi {
     final navigator = _navigatorKey?.currentState;
     final busy = _current != null && !_current!.isDone;
     if (navigator == null || busy) return false;
-    if (message.type == FiamMessageType.banner) {
-      _showBanner(navigator, message);
-    } else {
-      _showDialog(navigator, message);
+    final previous = _current;
+    try {
+      if (message.type == FiamMessageType.banner) {
+        _showBanner(navigator, message);
+      } else {
+        _showDialog(navigator, message);
+      }
+    } catch (error, stack) {
+      // Keep later messages working when the navigator refuses the route.
+      _current = previous;
+      FlutterError.reportError(FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'fiam_custom_display',
+      ));
+      return false;
     }
     return true;
   }
 
+  /// Shows the held message after the current frame, when the navigator is
+  /// not in the middle of a push or pop.
+  void _scheduleShowHeld() {
+    if (_showHeldScheduled) return;
+    _showHeldScheduled = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        _showHeldScheduled = false;
+        _showHeld();
+      })
+      ..scheduleFrame();
+  }
+
   void _showHeld() {
     final message = _heldMessage;
-    if (_held || message == null || !_show(message)) return;
+    if (_held || message == null) return;
+    if (_heldClock.elapsed >= _heldFor) {
+      _dropHeld();
+      return;
+    }
+    // Out of the slot while the route opens, so a dispose from a navigator
+    // callback cannot report it as unshown.
     _heldMessage = null;
-    _heldTimer?.cancel();
+    if (_show(message)) {
+      _heldTimer?.cancel();
+      _heldTimer = null;
+      _heldClock.stop();
+    } else {
+      _heldMessage = message;
+    }
   }
 
   /// Hands the held message back to Firebase without showing it.
@@ -142,13 +194,17 @@ class FiamCustomDisplay implements FiamFlutterApi {
     final message = _heldMessage;
     _heldMessage = null;
     _heldTimer?.cancel();
+    _heldTimer = null;
+    _heldClock.stop();
     if (message != null) {
       _host.displayErrorEncountered(message.displayId, FiamDisplayError.render);
     }
   }
 
   /// Shows the held message after the open one closes.
-  void _closed() => scheduleMicrotask(_showHeld);
+  void _closed() {
+    if (_heldMessage != null) _scheduleShowHeld();
+  }
 
   void _showBanner(NavigatorState navigator, FiamMessage message) {
     late final OverlayEntry entry;
