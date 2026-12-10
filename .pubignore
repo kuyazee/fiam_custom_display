@@ -37,3 +37,5 @@ DerivedData/
 .github/
 # Pigeon input. The generated files under lib/, android/ and ios/ ship instead.
 pigeons/
+# Maintainer notes, such as the feature parity report
+docs/

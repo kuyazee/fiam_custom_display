@@ -217,6 +217,30 @@ On `FiamCustomDisplay.instance`: `triggerEvent(eventName)`, `setMessagesSuppress
 - Requires Flutter 3.24 or later and Dart 3.5 or later, with `firebase_core` 4 or 5.
 - Imports `package:flutter/widgets.dart` only, so it works with `package:flutter/material.dart` and Flutter 3.50 apps that moved to `package:material_ui`.
 
+## Firebase versions and feature support
+
+- FlutterFire `firebase_core` 4.0.0 to 5.x (checked up to 5.2.0). Your app's own Firebase versions win.
+- Android: `firebase-inappmessaging` 22.0.0 to 23.0.0 (Firebase BoM 34.0.0 to 35.2.0).
+- iOS: `FirebaseInAppMessaging` 12.0.0 up to, not including, 14.0.0. CocoaPods takes the version `firebase_core` pins.
+
+| Feature | Firebase built-in display | fiam_custom_display | Notes |
+| --- | --- | --- | --- |
+| Modal, card, banner and image-only messages | ✅ | ✅ | |
+| Title, body, images, buttons, action URLs, campaign colours | ✅ | ✅ | iOS gives one text colour for title and body |
+| Card landscape image | ✅ | ✅ | |
+| Campaign custom data (key/value) | ✅ | ✅ | |
+| Draw messages with Flutter widgets | ❌ | ✅ | |
+| App launch, foreground and Analytics event triggers | ✅ | ✅ | Analytics triggers need `firebase_analytics`, same as the official plugin |
+| `triggerEvent` | ✅ | ✅ | |
+| Test-device messages | ✅ | ✅ | Your builder gets `isTestMessage` |
+| Impression, click, dismiss and error reports | ✅ | ✅ | Impressions count on the first frame. The built-in display waits 5 s on Android, 3 s on iOS |
+| Conversion tracking and frequency limits | ✅ | ✅ | Handled by the Firebase SDK |
+| Data collection switch | ✅ | ✅ | |
+| Suppress messages | ✅ | ⚠️ | iOS only. No effect on Android |
+| Open action URLs and deep links | ✅ | ⚠️ | Android opens links with a plain intent, without Custom Tabs |
+| Image loaded before the message shows | ✅ | ⚠️ | iOS only. On Android a failed image closes the message after it opens |
+| Impression, click and dismiss listeners for app code | ✅ | ❌ | Native SDK APIs only |
+
 ## Limits
 
 - Messages arriving before `initialize` runs are not shown.
