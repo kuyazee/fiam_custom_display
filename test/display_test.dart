@@ -114,7 +114,21 @@ void main() {
   group('held messages', () {
     tearDown(() async {
       await FiamCustomDisplay.instance.dispose();
-      FiamCustomDisplay.instance.setMessagesHeld(false);
+    });
+
+    testWidgets('dispose turns holding off', (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(_app(key));
+      await FiamCustomDisplay.instance.initialize(navigatorKey: key);
+      FiamCustomDisplay.instance.setMessagesHeld(true);
+      await FiamCustomDisplay.instance.dispose();
+      await FiamCustomDisplay.instance.initialize(navigatorKey: key);
+
+      FiamCustomDisplay.instance.displayMessage(modal());
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsOneWidget);
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('released from initState of a pushed screen, it shows', (

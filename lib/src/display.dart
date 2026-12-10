@@ -52,7 +52,8 @@ class FiamCustomDisplay implements FiamFlutterApi {
   /// [navigatorKey] must be the key given to your `MaterialApp` or `Navigator`.
   /// Leave [builder] out to use [FiamDefaultMessage]. [barrierLabel] is read
   /// by screen readers for the area behind a dialog. A message kept back by
-  /// [setMessagesHeld] goes back to Firebase after [heldMessageTimeout].
+  /// [setMessagesHeld] goes back to Firebase after [heldMessageTimeout]. A
+  /// new timeout applies to messages that arrive after this call.
   Future<void> initialize({
     required GlobalKey<NavigatorState> navigatorKey,
     FiamMessageBuilder? builder,
@@ -70,9 +71,10 @@ class FiamCustomDisplay implements FiamFlutterApi {
     await _host.attach();
   }
 
-  /// Stops receiving messages. A held message goes back to Firebase first.
-  /// The value set with [setMessagesHeld] stays as it was.
+  /// Stops receiving messages. A held message goes back to Firebase first,
+  /// and holding is turned off.
   Future<void> dispose() async {
+    _held = false;
     _dropHeld();
     FiamFlutterApi.setUp(null);
     await _host.detach();
@@ -115,6 +117,7 @@ class FiamCustomDisplay implements FiamFlutterApi {
 
   @override
   void displayMessage(FiamMessage message) {
+    if (_heldMessage != null && _heldClock.elapsed >= _heldFor) _dropHeld();
     if (_held && _heldMessage == null) {
       _heldMessage = message;
       _heldFor = _heldMessageTimeout;
