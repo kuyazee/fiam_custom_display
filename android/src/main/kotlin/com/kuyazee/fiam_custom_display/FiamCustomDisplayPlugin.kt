@@ -21,7 +21,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 
 /**
  * Hands every Firebase In-App Messaging campaign to Dart instead of drawing it natively.
@@ -134,17 +133,10 @@ class FiamCustomDisplayPlugin : FlutterPlugin, FiamHostApi {
       return
     }
     // The headless SDK leaves suppression to the display component.
-    val messaging = fiam
-    if (messaging.areMessagesSuppressed()) return
-    val displayId = (nextId++).toString()
-    shown[displayId] = Shown(message, callbacks)
-    val payload = toPigeon(displayId, message)
-    scope.launch {
-      // Suppression can change while the message waits for the main thread.
-      if (messaging.areMessagesSuppressed()) {
-        shown.remove(displayId)
-        return@launch
-      }
+    scope.deliverUnlessSuppressed(fiam::areMessagesSuppressed) {
+      val displayId = (nextId++).toString()
+      shown[displayId] = Shown(message, callbacks)
+      val payload = toPigeon(displayId, message)
       try {
         api.displayMessage(payload)
       } catch (e: Exception) {

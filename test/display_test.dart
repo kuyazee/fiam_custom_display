@@ -63,6 +63,23 @@ void main() {
     ]);
   });
 
+  testWidgets('initializing again reattaches and displays a message once', (
+    tester,
+  ) async {
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(_app(key));
+    final display = FiamCustomDisplay.instance;
+    await display.initialize(navigatorKey: key);
+    await display.initialize(navigatorKey: key);
+    display.displayMessage(modal());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hello'), findsOneWidget);
+    expect(calls, ['attach', 'attach', 'impressionDetected 7']);
+    key.currentState!.pop();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('back button counts as a dismiss', (tester) async {
     final key = GlobalKey<NavigatorState>();
     await tester.pumpWidget(_app(key));

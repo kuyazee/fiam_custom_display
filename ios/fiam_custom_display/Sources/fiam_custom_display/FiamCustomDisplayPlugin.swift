@@ -5,14 +5,14 @@ import UIKit
 
 /// Hands every Firebase In-App Messaging campaign to Dart instead of drawing it natively.
 public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAppMessagingDisplay {
+  private static let registration = DisplayRegistration()
   private let flutterApi: FiamFlutterApi
 
   /// Messages on screen in Dart, keyed by display id, until Dart reports a dismiss.
   private var shown: [String: (message: InAppMessagingDisplayMessage, delegate: InAppMessagingDisplayDelegate)] = [:]
   private var nextId = 0
 
-  /// The SDK property cannot be cleared, so after detach this component stays registered and
-  /// turns messages away until Dart attaches again.
+  /// Reject callbacks that Firebase already sent when Dart detached.
   private var attached = false
 
   init(messenger: FlutterBinaryMessenger) {
@@ -22,30 +22,37 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   public static func register(with registrar: FlutterPluginRegistrar) {
     let plugin = FiamCustomDisplayPlugin(messenger: registrar.messenger())
     FiamHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: plugin)
+    registrar.publish(plugin)
   }
 
-  /// Call just after native Firebase configuration to replace the stock display
-  /// until Dart attaches. Skip this if the app uses another native display.
-  /// Returns false if the default Firebase app has not been configured yet.
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    detach()
+  }
+
+  /// Call on the main thread immediately after configuring the default Firebase
+  /// app and after each named app. Firebase can reinstall its own UI on any
+  /// configuration. This call replaces that UI with the attached Flutter
+  /// display or declines early messages as display errors until Dart attaches.
+  /// Skip this if the app needs another native display.
+  /// Returns false if the default app is missing. Until a successful call or
+  /// attachment, Firebase can still show its own UI.
   @discardableResult
   public static func prepareForFlutter() -> Bool {
     guard FirebaseApp.app() != nil else { return false }
-    let messaging = InAppMessaging.inAppMessaging()
-    if !(messaging.messageDisplayComponent is FiamCustomDisplayPlugin) {
-      messaging.messageDisplayComponent = StartupDisplay()
-    }
+    registration.prepare(InAppMessaging.inAppMessaging())
     return true
   }
 
   private var fiam: InAppMessaging { InAppMessaging.inAppMessaging() }
 
   func attach() throws {
-    fiam.messageDisplayComponent = self
     attached = true
+    Self.registration.attach(self, to: fiam)
   }
 
-  func detach() throws {
+  func detach() {
     attached = false
+    Self.registration.detach(self)
     shown.removeAll()
   }
 
@@ -228,5 +235,41 @@ final class StartupDisplay: NSObject, InAppMessagingDisplay {
     displayDelegate.displayError?(
       for: messageForDisplay,
       error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+  }
+}
+
+protocol DisplayTarget: AnyObject {
+  var messageDisplayComponent: InAppMessagingDisplay { get set }
+}
+
+extension InAppMessaging: DisplayTarget {}
+
+/// A named Firebase app can replace the default app's display. Remember which
+/// engine attached to that SDK instance without keeping the engine alive.
+final class DisplayRegistration {
+  private weak var target: DisplayTarget?
+  private weak var active: InAppMessagingDisplay?
+
+  func prepare(_ messaging: DisplayTarget) {
+    if target === messaging, let active {
+      messaging.messageDisplayComponent = active
+    } else {
+      messaging.messageDisplayComponent = StartupDisplay()
+    }
+  }
+
+  func attach(_ display: InAppMessagingDisplay, to messaging: DisplayTarget) {
+    target = messaging
+    active = display
+    messaging.messageDisplayComponent = display
+  }
+
+  func detach(_ display: InAppMessagingDisplay) {
+    guard active === display else { return }
+    if let target, target.messageDisplayComponent === display {
+      target.messageDisplayComponent = StartupDisplay()
+    }
+    target = nil
+    active = nil
   }
 }

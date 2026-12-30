@@ -14,6 +14,8 @@ import fiam_custom_display
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     // With GoogleService-Info.plist, firebase_core configures Firebase during registration.
+    // Repeat this call after configuring a named app. Firebase can show its own UI
+    // until this succeeds or Dart attaches. With Dart-only setup it returns false.
     FiamCustomDisplayPlugin.prepareForFlutter()
   }
 }

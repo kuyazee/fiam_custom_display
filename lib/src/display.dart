@@ -49,11 +49,20 @@ class FiamCustomDisplay implements FiamFlutterApi {
 
   /// Starts receiving messages. Call after `Firebase.initializeApp`.
   ///
-  /// On iOS, the SDK can show its own UI before this call. To turn away
-  /// early messages, call `FiamCustomDisplayPlugin.prepareForFlutter()` in
-  /// Swift immediately after configuring the default Firebase app. The
-  /// hook only covers messages received after it succeeds and reports
-  /// them as display errors.
+  /// On iOS, configure the default Firebase app and any named apps before
+  /// calling [initialize]. Each configuration can restore Firebase's own UI.
+  /// If you configure another app later in Dart, call [initialize] again
+  /// with the same options as soon as that configuration finishes.
+  ///
+  /// To decline early messages, call `FiamCustomDisplayPlugin.prepareForFlutter()`
+  /// on the main thread in Swift immediately after each native configuration.
+  /// It replaces the native display with the attached Flutter display, or
+  /// reports early messages as display errors until Dart attaches. Firebase
+  /// can remove those messages from its cache. Skip this hook if you need
+  /// another native display. It returns false without a default app.
+  ///
+  /// Firebase can show its own UI between each configuration and a successful
+  /// hook or attachment. Plugin registration alone cannot cover that gap.
   ///
   /// [navigatorKey] must be the key given to your `MaterialApp` or `Navigator`.
   /// Leave [builder] out to use [FiamDefaultMessage]. [barrierLabel] is read
@@ -91,8 +100,9 @@ class FiamCustomDisplay implements FiamFlutterApi {
 
   /// Skips new messages while true, for example during onboarding.
   ///
-  /// Turning suppression off does not replay skipped messages. It does not
-  /// close an open message or discard one already held by [setMessagesHeld].
+  /// Suppression cannot recall a message already sent to Dart, close an open
+  /// message or discard one held by [setMessagesHeld]. Turning suppression
+  /// off does not replay skipped messages.
   /// To show a message later instead, use [setMessagesHeld].
   Future<void> setMessagesSuppressed(bool suppressed) =>
       _host.setMessagesSuppressed(suppressed);
