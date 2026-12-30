@@ -8,9 +8,7 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   private static let registration = DisplayRegistration()
   private let flutterApi: FiamFlutterApi
 
-  /// Messages on screen in Dart, keyed by display id, until Dart reports a dismiss.
-  private var shown: [String: (message: InAppMessagingDisplayMessage, delegate: InAppMessagingDisplayDelegate)] = [:]
-  private var nextId = 0
+  private let pending = PendingDisplays()
 
   /// Reject callbacks that Firebase already sent when Dart detached.
   private var attached = false
@@ -53,7 +51,7 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   func detach() {
     attached = false
     Self.registration.detach(self)
-    shown.removeAll()
+    pending.failAll()
   }
 
   func triggerEvent(eventName: String) throws {
@@ -69,12 +67,12 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   }
 
   func impressionDetected(displayId: String) throws {
-    guard let entry = shown[displayId] else { return }
+    guard let entry = pending[displayId] else { return }
     entry.delegate.impressionDetected?(for: entry.message)
   }
 
   func messageClicked(displayId: String, action: FiamActionKind) throws {
-    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    guard let entry = pending.take(displayId) else { return }
     guard let target = Self.action(for: entry.message, kind: action) else {
       entry.delegate.messageDismissed?(entry.message, dismissType: .typeUserTapClose)
       return
@@ -83,7 +81,7 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   }
 
   func messageDismissed(displayId: String, dismissType: FiamDismissType) throws {
-    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    guard let entry = pending.take(displayId) else { return }
     let type: InAppMessagingDismissType
     switch dismissType {
     case .swipe: type = .typeUserSwipe
@@ -95,7 +93,7 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   }
 
   func displayErrorEncountered(displayId: String, error: FiamDisplayError) throws {
-    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    guard let entry = pending.take(displayId) else { return }
     let code: InAppMessagingDisplayRenderError.Code =
       error == .render ? .unspecifiedError : .imageDataInvalid
     entry.delegate.displayError?(for: entry.message, error: InAppMessagingDisplayRenderError(code) as NSError)
@@ -111,15 +109,14 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
         error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
       return
     }
-    let displayId = String(nextId)
-    nextId += 1
-    shown[displayId] = (messageForDisplay, displayDelegate)
+    let displayId = pending.add(messageForDisplay, delegate: displayDelegate)
     let payload = Self.toPigeon(displayId: displayId, message: messageForDisplay)
     Task { @MainActor in
+      guard pending[displayId] != nil else { return }
       do {
         try await flutterApi.displayMessage(message: payload)
       } catch {
-        guard let entry = shown.removeValue(forKey: displayId) else { return }
+        guard let entry = pending.take(displayId) else { return }
         entry.delegate.displayError?(
           for: entry.message,
           error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
@@ -235,6 +232,37 @@ final class StartupDisplay: NSObject, InAppMessagingDisplay {
     displayDelegate.displayError?(
       for: messageForDisplay,
       error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+  }
+}
+
+/// Tracks messages from receipt until Dart or the engine finishes them.
+final class PendingDisplays {
+  typealias Entry = (message: InAppMessagingDisplayMessage, delegate: InAppMessagingDisplayDelegate)
+  private var entries: [String: Entry] = [:]
+  private var nextId = 0
+
+  func add(_ message: InAppMessagingDisplayMessage, delegate: InAppMessagingDisplayDelegate) -> String {
+    let id = String(nextId)
+    nextId += 1
+    entries[id] = (message, delegate)
+    return id
+  }
+
+  subscript(id: String) -> Entry? { entries[id] }
+
+  func take(_ id: String) -> Entry? {
+    entries.removeValue(forKey: id)
+  }
+
+  func failAll() {
+    // A delegate can call back into the plugin while releasing the SDK's next message.
+    let unfinished = entries.values
+    entries.removeAll()
+    for entry in unfinished {
+      entry.delegate.displayError?(
+        for: entry.message,
+        error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+    }
   }
 }
 

@@ -6,17 +6,19 @@ import XCTest
 
 private final class DisplaySpy: NSObject, InAppMessagingDisplayDelegate {
   var errors: [InAppMessagingDisplayMessage] = []
+  var onError: (() -> Void)?
 
   func displayError(for message: InAppMessagingDisplayMessage, error: Error) {
     errors.append(message)
+    onError?()
   }
 
   func impressionDetected(for message: InAppMessagingDisplayMessage) {
-    XCTFail("A message declined at startup has no impression.")
+    XCTFail("A declined message has no impression.")
   }
 
   func messageDismissed(_ message: InAppMessagingDisplayMessage, dismissType: InAppMessagingDismissType) {
-    XCTFail("A message declined at startup was never on screen.")
+    XCTFail("A declined message has no dismissal.")
   }
 }
 
@@ -74,6 +76,35 @@ final class RunnerTests: XCTestCase {
     XCTAssertTrue(sdk.messageDisplayComponent === native)
     registration.prepare(sdk)
     XCTAssertTrue(sdk.messageDisplayComponent is StartupDisplay)
+  }
+
+  func testDetachReleasesOnlyUnfinishedMessagesOnce() {
+    let pending = PendingDisplays()
+    let completed = DisplaySpy()
+    let queued = DisplaySpy()
+    let open = DisplaySpy()
+    let banner = InAppMessagingBannerDisplay(
+      campaignName: "Example", titleText: "Offer", bodyText: nil, textColor: .black,
+      backgroundColor: .white, imageData: nil, actionURL: nil, appData: nil)
+    let clicked = pending.add(banner, delegate: completed)
+    XCTAssertNotNil(pending.take(clicked))
+    let queuedId = pending.add(banner, delegate: queued)
+    let openId = pending.add(banner, delegate: open)
+    for spy in [queued, open] {
+      spy.onError = {
+        XCTAssertNil(pending[queuedId])
+        XCTAssertNil(pending[openId])
+      }
+    }
+    pending.failAll()
+    pending.failAll()
+    XCTAssertTrue(completed.errors.isEmpty)
+    XCTAssertEqual(queued.errors, [banner])
+    XCTAssertEqual(open.errors, [banner])
+    let next = pending.add(banner, delegate: completed)
+    XCTAssertNil(pending.take(queuedId))
+    XCTAssertNil(pending.take(openId))
+    XCTAssertNotNil(pending.take(next))
   }
 
   func testStartupReleasesEachMessageWithoutAnImpression() {
