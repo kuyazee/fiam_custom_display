@@ -133,10 +133,18 @@ class FiamCustomDisplayPlugin : FlutterPlugin, FiamHostApi {
       callbacks.displayErrorEncountered(InAppMessagingErrorReason.UNSPECIFIED_RENDER_ERROR)
       return
     }
+    // The headless SDK leaves suppression to the display component.
+    val messaging = fiam
+    if (messaging.areMessagesSuppressed()) return
     val displayId = (nextId++).toString()
     shown[displayId] = Shown(message, callbacks)
     val payload = toPigeon(displayId, message)
     scope.launch {
+      // Suppression can change while the message waits for the main thread.
+      if (messaging.areMessagesSuppressed()) {
+        shown.remove(displayId)
+        return@launch
+      }
       try {
         api.displayMessage(payload)
       } catch (e: Exception) {

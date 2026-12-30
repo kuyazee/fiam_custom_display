@@ -1,3 +1,4 @@
+import FirebaseCore
 import FirebaseInAppMessaging
 import Flutter
 import UIKit
@@ -21,6 +22,19 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   public static func register(with registrar: FlutterPluginRegistrar) {
     let plugin = FiamCustomDisplayPlugin(messenger: registrar.messenger())
     FiamHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: plugin)
+  }
+
+  /// Call just after native Firebase configuration to replace the stock display
+  /// until Dart attaches. Skip this if the app uses another native display.
+  /// Returns false if the default Firebase app has not been configured yet.
+  @discardableResult
+  public static func prepareForFlutter() -> Bool {
+    guard FirebaseApp.app() != nil else { return false }
+    let messaging = InAppMessaging.inAppMessaging()
+    if !(messaging.messageDisplayComponent is FiamCustomDisplayPlugin) {
+      messaging.messageDisplayComponent = StartupDisplay()
+    }
+    return true
   }
 
   private var fiam: InAppMessaging { InAppMessaging.inAppMessaging() }
@@ -202,5 +216,17 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
       break
     }
     return out
+  }
+}
+
+final class StartupDisplay: NSObject, InAppMessagingDisplay {
+  func displayMessage(
+    _ messageForDisplay: InAppMessagingDisplayMessage,
+    displayDelegate: InAppMessagingDisplayDelegate
+  ) {
+    // Release the SDK's pending message without reporting a view or a dismissal.
+    displayDelegate.displayError?(
+      for: messageForDisplay,
+      error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
   }
 }

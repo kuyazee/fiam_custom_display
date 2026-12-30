@@ -14,6 +14,7 @@ void main() {
     for (final method in [
       'attach',
       'detach',
+      'setMessagesSuppressed',
       'impressionDetected',
       'messageClicked',
       'messageDismissed',
@@ -251,6 +252,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Banner'), findsNothing);
       expect(calls.last, 'messageDismissed 7 FiamDismissType.auto');
+    });
+
+    testWidgets('suppression does not release or discard a held message', (
+      tester,
+    ) async {
+      final key = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(_app(key));
+      final display = FiamCustomDisplay.instance;
+      await display.initialize(navigatorKey: key);
+      display.setMessagesHeld(true);
+      display.displayMessage(modal());
+
+      await display.setMessagesSuppressed(true);
+      await display.setMessagesSuppressed(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsNothing);
+      expect(calls, [
+        'attach',
+        'setMessagesSuppressed true',
+        'setMessagesSuppressed false',
+      ]);
+
+      display.setMessagesHeld(false);
+      await tester.pumpAndSettle();
+      expect(find.text('Hello'), findsOneWidget);
+      expect(calls.last, 'impressionDetected 7');
+      key.currentState!.pop();
+      await tester.pumpAndSettle();
     });
 
     testWidgets('waits while held and shows on release', (tester) async {

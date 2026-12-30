@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import fiam_custom_display
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -12,5 +13,7 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // With GoogleService-Info.plist, firebase_core configures Firebase during registration.
+    FiamCustomDisplayPlugin.prepareForFlutter()
   }
 }

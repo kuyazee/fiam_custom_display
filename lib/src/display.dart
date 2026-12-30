@@ -49,6 +49,12 @@ class FiamCustomDisplay implements FiamFlutterApi {
 
   /// Starts receiving messages. Call after `Firebase.initializeApp`.
   ///
+  /// On iOS, the SDK can show its own UI before this call. To turn away
+  /// early messages, call `FiamCustomDisplayPlugin.prepareForFlutter()` in
+  /// Swift immediately after configuring the default Firebase app. The
+  /// hook only covers messages received after it succeeds and reports
+  /// them as display errors.
+  ///
   /// [navigatorKey] must be the key given to your `MaterialApp` or `Navigator`.
   /// Leave [builder] out to use [FiamDefaultMessage]. [barrierLabel] is read
   /// by screen readers for the area behind a dialog. A message kept back by
@@ -83,11 +89,11 @@ class FiamCustomDisplay implements FiamFlutterApi {
   /// Fires a custom trigger set up on a campaign in the Firebase console.
   Future<void> triggerEvent(String eventName) => _host.triggerEvent(eventName);
 
-  /// Holds messages back while true, for example during onboarding.
+  /// Skips new messages while true, for example during onboarding.
   ///
-  /// On iOS, Firebase skips a message that triggers while suppressed. On
-  /// Android the Firebase SDK does not check this flag, so it has no effect
-  /// there. To show a message later instead, use [setMessagesHeld].
+  /// Turning suppression off does not replay skipped messages. It does not
+  /// close an open message or discard one already held by [setMessagesHeld].
+  /// To show a message later instead, use [setMessagesHeld].
   Future<void> setMessagesSuppressed(bool suppressed) =>
       _host.setMessagesSuppressed(suppressed);
 

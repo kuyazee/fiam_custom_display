@@ -1,29 +1,36 @@
-import Flutter
+import FirebaseInAppMessaging
 import UIKit
 import XCTest
 
-// If your plugin has been explicitly set to "type: .dynamic" in the Package.swift,
-// you will need to add your plugin as a dependency of RunnerTests within Xcode.
-
 @testable import fiam_custom_display
 
-// This demonstrates a simple unit test of the Swift portion of this plugin's implementation.
-//
-// See https://developer.apple.com/documentation/xctest for more information about using XCTest.
+private final class DisplaySpy: NSObject, InAppMessagingDisplayDelegate {
+  var errors: [InAppMessagingDisplayMessage] = []
 
-class RunnerTests: XCTestCase {
-
-  func testGetPlatformVersion() {
-    let plugin = FiamCustomDisplayPlugin()
-
-    let call = FlutterMethodCall(methodName: "getPlatformVersion", arguments: [])
-
-    let resultExpectation = expectation(description: "result block must be called.")
-    plugin.handle(call) { result in
-      XCTAssertEqual(result as! String, "iOS " + UIDevice.current.systemVersion)
-      resultExpectation.fulfill()
-    }
-    waitForExpectations(timeout: 1)
+  func displayError(for message: InAppMessagingDisplayMessage, error: Error) {
+    errors.append(message)
   }
 
+  func impressionDetected(for message: InAppMessagingDisplayMessage) {
+    XCTFail("A message declined at startup has no impression.")
+  }
+
+  func messageDismissed(_ message: InAppMessagingDisplayMessage, dismissType: InAppMessagingDismissType) {
+    XCTFail("A message declined at startup was never on screen.")
+  }
+}
+
+final class RunnerTests: XCTestCase {
+  func testStartupReleasesEachMessageWithoutAnImpression() {
+    let display = StartupDisplay()
+    let spy = DisplaySpy()
+    for title in ["First", "Second"] {
+      let banner = InAppMessagingBannerDisplay(
+        campaignName: "Example", titleText: title, bodyText: nil, textColor: .black,
+        backgroundColor: .white, imageData: nil, actionURL: nil, appData: nil)
+      display.displayMessage(banner, displayDelegate: spy)
+      XCTAssertTrue(spy.errors.last === banner)
+    }
+    XCTAssertEqual(spy.errors.count, 2)
+  }
 }
