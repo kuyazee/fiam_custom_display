@@ -1,18 +1,15 @@
+import FirebaseCore
 import FirebaseInAppMessaging
 import Flutter
 import UIKit
 
 /// Hands every Firebase In-App Messaging campaign to Dart instead of drawing it natively.
 public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAppMessagingDisplay {
+  private static let registration = DisplayRegistration()
   private let flutterApi: FiamFlutterApi
 
-  /// Messages on screen in Dart, keyed by display id, until Dart reports a dismiss.
-  private var shown: [String: (message: InAppMessagingDisplayMessage, delegate: InAppMessagingDisplayDelegate)] = [:]
-  private var nextId = 0
-
-  /// The SDK property cannot be cleared, so after detach this component stays registered and
-  /// turns messages away until Dart attaches again.
-  private var attached = false
+  private let session = DisplaySession()
+  private let pending = PendingDisplays()
 
   init(messenger: FlutterBinaryMessenger) {
     flutterApi = FiamFlutterApi(binaryMessenger: messenger)
@@ -21,18 +18,38 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   public static func register(with registrar: FlutterPluginRegistrar) {
     let plugin = FiamCustomDisplayPlugin(messenger: registrar.messenger())
     FiamHostApiSetup.setUp(binaryMessenger: registrar.messenger(), api: plugin)
+    registrar.publish(plugin)
+  }
+
+  public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    onMain { self.detach() }
+  }
+
+  /// Call on the main thread immediately after configuring the default Firebase
+  /// app and after each named app. Firebase can reinstall its own UI on any
+  /// configuration. This call replaces that UI with the attached Flutter
+  /// display or declines early messages as display errors until Dart attaches.
+  /// Skip this if the app needs another native display.
+  /// Returns false if the default app is missing. Until a successful call or
+  /// attachment, Firebase can still show its own UI.
+  @discardableResult
+  public static func prepareForFlutter() -> Bool {
+    guard FirebaseApp.app() != nil else { return false }
+    registration.prepare(InAppMessaging.inAppMessaging())
+    return true
   }
 
   private var fiam: InAppMessaging { InAppMessaging.inAppMessaging() }
 
   func attach() throws {
-    fiam.messageDisplayComponent = self
-    attached = true
+    session.attach()
+    Self.registration.attach(self, to: fiam)
   }
 
-  func detach() throws {
-    attached = false
-    shown.removeAll()
+  func detach() {
+    session.detach()
+    Self.registration.detach(self)
+    pending.failAll()
   }
 
   func triggerEvent(eventName: String) throws {
@@ -48,12 +65,12 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   }
 
   func impressionDetected(displayId: String) throws {
-    guard let entry = shown[displayId] else { return }
+    guard let entry = pending[displayId] else { return }
     entry.delegate.impressionDetected?(for: entry.message)
   }
 
   func messageClicked(displayId: String, action: FiamActionKind) throws {
-    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    guard let entry = pending.take(displayId) else { return }
     guard let target = Self.action(for: entry.message, kind: action) else {
       entry.delegate.messageDismissed?(entry.message, dismissType: .typeUserTapClose)
       return
@@ -62,7 +79,7 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   }
 
   func messageDismissed(displayId: String, dismissType: FiamDismissType) throws {
-    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    guard let entry = pending.take(displayId) else { return }
     let type: InAppMessagingDismissType
     switch dismissType {
     case .swipe: type = .typeUserSwipe
@@ -74,7 +91,7 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   }
 
   func displayErrorEncountered(displayId: String, error: FiamDisplayError) throws {
-    guard let entry = shown.removeValue(forKey: displayId) else { return }
+    guard let entry = pending.take(displayId) else { return }
     let code: InAppMessagingDisplayRenderError.Code =
       error == .render ? .unspecifiedError : .imageDataInvalid
     entry.delegate.displayError?(for: entry.message, error: InAppMessagingDisplayRenderError(code) as NSError)
@@ -84,24 +101,25 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
     _ messageForDisplay: InAppMessagingDisplayMessage,
     displayDelegate: InAppMessagingDisplayDelegate
   ) {
-    guard attached else {
-      displayDelegate.displayError?(
-        for: messageForDisplay,
-        error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
-      return
-    }
-    let displayId = String(nextId)
-    nextId += 1
-    shown[displayId] = (messageForDisplay, displayDelegate)
-    let payload = Self.toPigeon(displayId: displayId, message: messageForDisplay)
-    Task { @MainActor in
-      do {
-        try await flutterApi.displayMessage(message: payload)
-      } catch {
-        guard let entry = shown.removeValue(forKey: displayId) else { return }
-        entry.delegate.displayError?(
-          for: entry.message,
+    session.receive { [self] attached in
+      guard attached else {
+        displayDelegate.displayError?(
+          for: messageForDisplay,
           error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+        return
+      }
+      let displayId = pending.add(messageForDisplay, delegate: displayDelegate)
+      let payload = Self.toPigeon(displayId: displayId, message: messageForDisplay)
+      Task { @MainActor in
+        guard pending[displayId] != nil else { return }
+        do {
+          try await flutterApi.displayMessage(message: payload)
+        } catch {
+          guard let entry = pending.take(displayId) else { return }
+          entry.delegate.displayError?(
+            for: entry.message,
+            error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+        }
       }
     }
   }
@@ -202,5 +220,119 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
       break
     }
     return out
+  }
+}
+
+final class StartupDisplay: NSObject, InAppMessagingDisplay {
+  func displayMessage(
+    _ messageForDisplay: InAppMessagingDisplayMessage,
+    displayDelegate: InAppMessagingDisplayDelegate
+  ) {
+    // Release the SDK's pending message without reporting a view or a dismissal.
+    onMain {
+      displayDelegate.displayError?(
+        for: messageForDisplay,
+        error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+    }
+  }
+}
+
+private func onMain(_ work: @escaping () -> Void) {
+  if Thread.isMainThread {
+    work()
+  } else {
+    DispatchQueue.main.async(execute: work)
+  }
+}
+
+/// Firebase can deliver a campaign on the thread that downloaded its image.
+final class DisplaySession: @unchecked Sendable {
+  private let lock = NSLock()
+  private var attachment: UUID?
+
+  func attach() {
+    lock.withLock {
+      if attachment == nil { attachment = UUID() }
+    }
+  }
+
+  func detach() {
+    lock.withLock { attachment = nil }
+  }
+
+  func receive(_ display: @escaping (Bool) -> Void) {
+    // A queued callback belongs to this attachment, even if Dart reattaches before it runs.
+    let id = lock.withLock { attachment }
+    onMain {
+      let attached = self.lock.withLock { id != nil && id == self.attachment }
+      display(attached)
+    }
+  }
+}
+
+/// Tracks messages from receipt until Dart or the engine finishes them.
+final class PendingDisplays {
+  typealias Entry = (message: InAppMessagingDisplayMessage, delegate: InAppMessagingDisplayDelegate)
+  private var entries: [String: Entry] = [:]
+  private var nextId = 0
+
+  func add(_ message: InAppMessagingDisplayMessage, delegate: InAppMessagingDisplayDelegate) -> String {
+    let id = String(nextId)
+    nextId += 1
+    entries[id] = (message, delegate)
+    return id
+  }
+
+  subscript(id: String) -> Entry? { entries[id] }
+
+  func take(_ id: String) -> Entry? {
+    entries.removeValue(forKey: id)
+  }
+
+  func failAll() {
+    // A delegate can call back into the plugin while releasing the SDK's next message.
+    let unfinished = entries.values
+    entries.removeAll()
+    for entry in unfinished {
+      entry.delegate.displayError?(
+        for: entry.message,
+        error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+    }
+  }
+}
+
+protocol DisplayTarget: AnyObject {
+  var messageDisplayComponent: InAppMessagingDisplay { get set }
+}
+
+extension InAppMessaging: DisplayTarget {}
+
+/// A named Firebase app can replace the default app's display. Remember which
+/// engine attached to that SDK instance without keeping the engine alive.
+final class DisplayRegistration {
+  private weak var target: DisplayTarget?
+  private weak var active: InAppMessagingDisplay?
+
+  func prepare(_ messaging: DisplayTarget) {
+    if target === messaging, let active {
+      messaging.messageDisplayComponent = active
+    } else {
+      messaging.messageDisplayComponent = StartupDisplay()
+    }
+  }
+
+  func attach(_ display: InAppMessagingDisplay, to messaging: DisplayTarget) {
+    target = messaging
+    active = display
+    messaging.messageDisplayComponent = display
+  }
+
+  func detach(_ display: InAppMessagingDisplay) {
+    guard active === display else { return }
+    if let target, target.messageDisplayComponent === display {
+      target.messageDisplayComponent = StartupDisplay()
+    }
+    target = nil
+    active = nil
   }
 }
