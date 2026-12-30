@@ -8,10 +8,8 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   private static let registration = DisplayRegistration()
   private let flutterApi: FiamFlutterApi
 
+  private let session = DisplaySession()
   private let pending = PendingDisplays()
-
-  /// Reject callbacks that Firebase already sent when Dart detached.
-  private var attached = false
 
   init(messenger: FlutterBinaryMessenger) {
     flutterApi = FiamFlutterApi(binaryMessenger: messenger)
@@ -24,7 +22,7 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
-    detach()
+    onMain { self.detach() }
   }
 
   /// Call on the main thread immediately after configuring the default Firebase
@@ -44,12 +42,12 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
   private var fiam: InAppMessaging { InAppMessaging.inAppMessaging() }
 
   func attach() throws {
-    attached = true
+    session.attach()
     Self.registration.attach(self, to: fiam)
   }
 
   func detach() {
-    attached = false
+    session.detach()
     Self.registration.detach(self)
     pending.failAll()
   }
@@ -103,23 +101,25 @@ public class FiamCustomDisplayPlugin: NSObject, FlutterPlugin, FiamHostApi, InAp
     _ messageForDisplay: InAppMessagingDisplayMessage,
     displayDelegate: InAppMessagingDisplayDelegate
   ) {
-    guard attached else {
-      displayDelegate.displayError?(
-        for: messageForDisplay,
-        error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
-      return
-    }
-    let displayId = pending.add(messageForDisplay, delegate: displayDelegate)
-    let payload = Self.toPigeon(displayId: displayId, message: messageForDisplay)
-    Task { @MainActor in
-      guard pending[displayId] != nil else { return }
-      do {
-        try await flutterApi.displayMessage(message: payload)
-      } catch {
-        guard let entry = pending.take(displayId) else { return }
-        entry.delegate.displayError?(
-          for: entry.message,
+    session.receive { [self] attached in
+      guard attached else {
+        displayDelegate.displayError?(
+          for: messageForDisplay,
           error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+        return
+      }
+      let displayId = pending.add(messageForDisplay, delegate: displayDelegate)
+      let payload = Self.toPigeon(displayId: displayId, message: messageForDisplay)
+      Task { @MainActor in
+        guard pending[displayId] != nil else { return }
+        do {
+          try await flutterApi.displayMessage(message: payload)
+        } catch {
+          guard let entry = pending.take(displayId) else { return }
+          entry.delegate.displayError?(
+            for: entry.message,
+            error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+        }
       }
     }
   }
@@ -229,9 +229,44 @@ final class StartupDisplay: NSObject, InAppMessagingDisplay {
     displayDelegate: InAppMessagingDisplayDelegate
   ) {
     // Release the SDK's pending message without reporting a view or a dismissal.
-    displayDelegate.displayError?(
-      for: messageForDisplay,
-      error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+    onMain {
+      displayDelegate.displayError?(
+        for: messageForDisplay,
+        error: InAppMessagingDisplayRenderError(.unspecifiedError) as NSError)
+    }
+  }
+}
+
+private func onMain(_ work: @escaping () -> Void) {
+  if Thread.isMainThread {
+    work()
+  } else {
+    DispatchQueue.main.async(execute: work)
+  }
+}
+
+/// Firebase can deliver a campaign on the thread that downloaded its image.
+final class DisplaySession: @unchecked Sendable {
+  private let lock = NSLock()
+  private var attachment: UUID?
+
+  func attach() {
+    lock.withLock {
+      if attachment == nil { attachment = UUID() }
+    }
+  }
+
+  func detach() {
+    lock.withLock { attachment = nil }
+  }
+
+  func receive(_ display: @escaping (Bool) -> Void) {
+    // A queued callback belongs to this attachment, even if Dart reattaches before it runs.
+    let id = lock.withLock { attachment }
+    onMain {
+      let attached = self.lock.withLock { id != nil && id == self.attachment }
+      display(attached)
+    }
   }
 }
 

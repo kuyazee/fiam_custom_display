@@ -78,6 +78,30 @@ final class RunnerTests: XCTestCase {
     XCTAssertTrue(sdk.messageDisplayComponent is StartupDisplay)
   }
 
+  @MainActor
+  func testBackgroundDeliveryCannotCrossAnEngineDetach() {
+    let session = DisplaySession()
+    session.attach()
+    var received = false
+    session.receive { received = $0 }
+    XCTAssertTrue(received)
+
+    let submitted = DispatchSemaphore(value: 0)
+    let handled = expectation(description: "Finish the old callback on the main thread")
+    DispatchQueue.global().async {
+      session.receive { attached in
+        XCTAssertTrue(Thread.isMainThread)
+        XCTAssertFalse(attached)
+        handled.fulfill()
+      }
+      submitted.signal()
+    }
+    XCTAssertEqual(submitted.wait(timeout: .now() + 2), .success)
+    session.detach()
+    session.attach()
+    wait(for: [handled], timeout: 2)
+  }
+
   func testDetachReleasesOnlyUnfinishedMessagesOnce() {
     let pending = PendingDisplays()
     let completed = DisplaySpy()
